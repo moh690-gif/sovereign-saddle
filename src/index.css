@@ -1,0 +1,91 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  @media (max-width: 767px) {
+    html,
+    body {
+      overflow-x: hidden;
+      max-width: 100%;
+    }
+  }
+
+  body {
+    font-family: 'IBM Plex Sans Arabic', 'Plus Jakarta Sans', system-ui, sans-serif;
+    background-color: #ffffff;
+    color: #111111;
+    overflow-x: hidden;
+    transition: background-color 0.35s ease, color 0.35s ease;
+  }
+
+  html.dark body {
+    background-color: #12100e;
+    color: #f2ece4;
+  }
+
+  /* Prevent iOS Safari auto-zoom on form fields */
+  input,
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+}
+
+.font-editorial {
+  font-family: 'Cormorant Garamond', 'IBM Plex Sans Arabic', Georgia, serif;
+}
+
+/* Hairline scrollbar */
+::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #d6cfc4;
+}
+
+html.dark ::-webkit-scrollbar-thumb {
+  background: #3a3028;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Unified soft curves across Mobile, Laptop & Admin (preserving .rounded-full & thin dividers) */
+input:not([type='checkbox']):not([type='radio']):not([type='color']):not([class*='rounded-']),
+select:not([class*='rounded-']),
+textarea:not([class*='rounded-']),
+button:not(.rounded-full):not([aria-label^='Slide ']):not([class*='rounded-']) {
+  border-radius: 0.75rem;
+}
+
+/* Unified soft curves inside Admin Control Center (/admin) */
+.admin-curved input:not([type='checkbox']):not([type='radio']):not([type='color']):not([class*='rounded-']),
+.admin-curved select:not([class*='rounded-']),
+.admin-curved textarea:not([class*='rounded-']),
+.admin-curved button:not(.rounded-full):not([class*='rounded-']),
+.admin-curved label.cursor-pointer:not([class*='rounded-']),
+.admin-curved a.inline-flex:not([class*='rounded-']) {
+  border-radius: 0.75rem;
+}
+
+.admin-curved .border:not(input):not(select):not(textarea):not(button):not(label):not(span):not(.rounded-full):not([class*='rounded-']) {
+  border-radius: 1rem;
+}
