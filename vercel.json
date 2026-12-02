@@ -15,7 +15,7 @@
       "destination": "/api/index.js"
     },
     {
-      "source": "/((?!api/|assets/|images/).*)",
+      "source": "/((?!api/|assets/|images/|uploads/|sitemap\\.xml|robots\\.txt|logo\\.webp).*)",
       "destination": "/index.html"
     }
   ]
