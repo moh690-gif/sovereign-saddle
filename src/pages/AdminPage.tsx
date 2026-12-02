@@ -1490,7 +1490,7 @@ export function AdminPage() {
                     </div>
                   )}
 
-                  <div className="flex gap-2">
+                  <div className="flex flex-col sm:flex-row gap-2">
                     <input
                       type="text"
                       value={sizeInput}
@@ -1506,7 +1506,7 @@ export function AdminPage() {
                         }
                       }}
                       placeholder={t('أضف قياساً (مثال: S، M، L، XL، XXL، أو Pony/Cob/Full)', 'Add size (e.g. S, M, L, XL or Pony/Cob/Full)')}
-                      className="flex-1 border border-[#E6E1D8] dark:border-[#2E261F] bg-transparent px-3 py-2"
+                      className="w-full sm:flex-1 min-w-0 border border-[#E6E1D8] dark:border-[#2E261F] bg-transparent px-3 py-2"
                     />
                     <button
                       type="button"
@@ -1587,7 +1587,7 @@ export function AdminPage() {
                     </div>
                   )}
 
-                  <div className="flex gap-2">
+                  <div className="flex flex-col sm:flex-row gap-2">
                     <input
                       type="text"
                       value={measurementInput}
@@ -1606,7 +1606,7 @@ export function AdminPage() {
                         }
                       }}
                       placeholder={t('أضف مقاساً أو بُعداً (مثال: 38، 40، 17.5"، 56 سم، 140×160)', 'Add measurement (e.g. 38, 40, 17.5", 56 cm)')}
-                      className="flex-1 border border-[#E6E1D8] dark:border-[#2E261F] bg-transparent px-3 py-2"
+                      className="w-full sm:flex-1 min-w-0 border border-[#E6E1D8] dark:border-[#2E261F] bg-transparent px-3 py-2"
                     />
                     <button
                       type="button"
