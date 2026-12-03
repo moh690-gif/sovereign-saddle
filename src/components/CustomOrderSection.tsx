@@ -4,15 +4,19 @@ import { useStore } from '../context/StoreContext';
 import { EquestrianPattern, SignatureBars } from './BrandElements';
 import { SuccessModal } from './SuccessModal';
 import { compressImageForUpload } from '../utils/imageUpload';
+import { LocationPicker, LocationData } from './LocationPicker';
 
 export function CustomOrderSection({ standalone = false }: { standalone?: boolean }) {
-  const { user, openAuthModal, settings, t } = useStore();
+  const { lang, user, openAuthModal, settings, t } = useStore();
 
   const [customName, setCustomName] = useState(user?.name || '');
   const [customPhone, setCustomPhone] = useState(user?.phone || '');
   const [prodName, setProdName] = useState('');
   const [prodUrl, setProdUrl] = useState('');
   const [colorSize, setColorSize] = useState('');
+  const [gpsLocation, setGpsLocation] = useState<LocationData | null>(
+    (user as any)?.gps_location || null
+  );
   const [customNotes, setCustomNotes] = useState('');
   const [customFile, setCustomFile] = useState<File | null>(null);
   const [customError, setCustomError] = useState('');
@@ -26,13 +30,25 @@ export function CustomOrderSection({ standalone = false }: { standalone?: boolea
     if (user) {
       setCustomName((prev) => prev || user.name || '');
       setCustomPhone((prev) => prev || user.phone || '');
+      if (!gpsLocation && (user as any)?.gps_location) {
+        setGpsLocation((user as any).gps_location);
+      }
     }
-  }, [user]);
+  }, [user, gpsLocation]);
 
   const submitCustomOrderCore = async () => {
     setCustomError('');
     if (!customName.trim() || !customPhone.trim() || !prodName.trim() || !prodUrl.trim()) {
       setCustomError(t('يرجى تعبئة الحقول المطلوبة.', 'Please fill in all required fields.'));
+      return;
+    }
+    if (!gpsLocation?.mapUrl) {
+      setCustomError(
+        t(
+          'يرجى تحديد موقعك الجغرافي (GPS) عبر زر تحديد الموقع لإرفاق رابط الخريطة.',
+          'Please detect your GPS location so the map link is included.'
+        )
+      );
       return;
     }
     setSubmittingCustom(true);
@@ -43,6 +59,7 @@ export function CustomOrderSection({ standalone = false }: { standalone?: boolea
       fd.append('product_name', prodName.trim());
       fd.append('product_url', prodUrl.trim());
       fd.append('color_size', colorSize.trim());
+      fd.append('gps_location', JSON.stringify(gpsLocation));
       fd.append('notes', customNotes.trim());
       if (customFile) {
         const compressed = await compressImageForUpload(customFile);
@@ -76,12 +93,14 @@ export function CustomOrderSection({ standalone = false }: { standalone?: boolea
       const waNumber = (settings.whatsapp_number || '967778998833').replace(/\D/g, '');
       const msg = [
         `Sovereign Saddle — ${t('طلب استيراد خاص من المواقع العالمية', 'Global Custom Order')}`,
-        `${t('رقم الطلب', 'Order No')}: ${orderNum}`,
+        `${t('كود / رقم الطلب', 'Order Code')}: ${orderNum}`,
         `${t('الاسم', 'Customer')}: ${customName.trim()}`,
         `${t('الجوال', 'Phone')}: ${customPhone.trim()}`,
         `${t('المنتج', 'Product')}: ${prodName.trim()}`,
         `${t('الرابط', 'Link')}: ${prodUrl.trim()}`,
         colorSize.trim() ? `${t('اللون / المقاس', 'Color / Size')}: ${colorSize.trim()}` : '',
+        `${t('رابط الموقع الجغرافي (GPS)', 'GPS Location Link')}: ${gpsLocation.mapUrl}`,
+        gpsLocation.label ? `${t('معلم قريب', 'Landmark')}: ${gpsLocation.label}` : '',
         customNotes.trim() ? `${t('ملاحظات', 'Notes')}: ${customNotes.trim()}` : '',
         `${t('موافقة العميل', 'Policy')}: ${t('موافق على سياسة الاستيراد والطلب الخاص', 'Import Policy Accepted')}`,
       ]
@@ -233,6 +252,15 @@ export function CustomOrderSection({ standalone = false }: { standalone?: boolea
                 onChange={(e) => setCustomPhone(e.target.value)}
                 placeholder="77xxxxxxx"
                 className="w-full border border-[#E6E1D8] dark:border-[#2E261F] bg-transparent px-3.5 py-2.5 outline-none focus:border-[#7C4728]"
+              />
+            </div>
+
+            <div className="md:col-span-2">
+              <LocationPicker
+                value={gpsLocation}
+                onChange={setGpsLocation}
+                lang={lang}
+                required={true}
               />
             </div>
 
