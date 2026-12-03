@@ -30,6 +30,8 @@ export function OrdersPage() {
         return { label: t('تم تأكيد الحجز', 'Booking Confirmed'), cls: 'border-[#7C4728] text-[#7C4728] dark:text-[#C59B6D]' };
       case 'shipped':
         return { label: t('تم الشحن', 'Shipped'), cls: 'border-[#111111] dark:border-[#F2ECE4] text-[#111111] dark:text-[#F2ECE4]' };
+      case 'out_for_delivery':
+        return { label: t('جاري التوصيل — في الطريق إليك', 'Out for Delivery'), cls: 'border-[#7C4728] bg-[#7C4728]/10 text-[#7C4728] dark:text-[#C59B6D]' };
       case 'completed':
         return { label: t('مكتمل', 'Completed'), cls: 'border-[#15803D] text-[#15803D]' };
       case 'cancelled':

@@ -9,7 +9,7 @@ import { formatColorLabel, getSwatchStyle } from '../utils/colorSwatch';
 export function ProductPage() {
   const { slug } = useParams();
   const navigate = useNavigate();
-  const { lang, wishlist, toggleWishlist, formatPrice, addToCart, user, openAuthModal, t } = useStore();
+  const { lang, currency, setCurrency, wishlist, toggleWishlist, formatPrice, addToCart, user, openAuthModal, t } = useStore();
 
   const [product, setProduct] = useState<Product | null>(null);
   const [reviews, setReviews] = useState<Review[]>([]);
@@ -264,17 +264,42 @@ export function ProductPage() {
             </button>
           </div>
 
-          {/* Price & Discount */}
-          <div className="mt-4 flex flex-wrap items-center gap-3">
-            <span className="text-xl md:text-2xl font-semibold">{formatPrice(unitPriceYer)}</span>
-            {hasDiscount && (
-              <>
-                <span className="text-sm text-[#8B8379] line-through">{formatPrice(product.price_yer)}</span>
-                <span className="bg-[#8B1E24] px-2 py-0.5 text-[11px] font-medium text-white">
-                  -{discountPct}%
-                </span>
-              </>
-            )}
+          {/* Price, Discount & In-Product Currency Switcher */}
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="text-xl md:text-2xl font-semibold">{formatPrice(unitPriceYer)}</span>
+              {hasDiscount && (
+                <>
+                  <span className="text-sm text-[#8B8379] line-through">{formatPrice(product.price_yer)}</span>
+                  <span className="bg-[#8B1E24] px-2 py-0.5 text-[11px] font-medium text-white">
+                    -{discountPct}%
+                  </span>
+                </>
+              )}
+            </div>
+
+            <div className="inline-flex items-center rounded-xl border border-[#E6E1D8] dark:border-[#2E261F] bg-[#F8F7F4] dark:bg-[#1E1915] p-0.5">
+              {(
+                [
+                  { code: 'YER', ar: 'يمني', en: 'YER' },
+                  { code: 'SAR', ar: 'سعودي', en: 'SAR' },
+                  { code: 'USD', ar: 'دولار', en: 'USD' },
+                ] as const
+              ).map((c) => (
+                <button
+                  key={c.code}
+                  type="button"
+                  onClick={() => setCurrency(c.code)}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-medium transition-colors ${
+                    currency === c.code
+                      ? 'bg-[#111111] text-white dark:bg-[#F2ECE4] dark:text-[#12100E]'
+                      : 'text-[#5C554E] dark:text-[#A89E93] hover:text-[#111111] dark:hover:text-white'
+                  }`}
+                >
+                  {lang === 'ar' ? c.ar : c.en}
+                </button>
+              ))}
+            </div>
           </div>
 
           {/* Stock Availability Indicator */}

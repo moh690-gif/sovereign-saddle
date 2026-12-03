@@ -66,6 +66,7 @@ export function AdminPage() {
   // Dashboard Data
   const [stats, setStats] = useState({
     totalOrders: 0,
+    archivedOrders: 0,
     pendingOrders: 0,
     confirmedOrders: 0,
     totalSalesYer: 0,
@@ -88,9 +89,11 @@ export function AdminPage() {
   const [newAdminUsername, setNewAdminUsername] = useState('');
   const [newAdminPassword, setNewAdminPassword] = useState('');
 
-  // Order filters
+  // Order filters & Archive view
   const [orderSearch, setOrderSearch] = useState('');
   const [orderStatusFilter, setOrderStatusFilter] = useState('all');
+  const [orderViewMode, setOrderViewMode] = useState<'active' | 'archive'>('active');
+  const [customOrderViewMode, setCustomOrderViewMode] = useState<'active' | 'archive'>('active');
 
   // Inline stock edits map: productId -> { stock_status, stock_count }
   const [stockDrafts, setStockDrafts] = useState<Record<number, { stock_status: string; stock_count: number }>>({});
@@ -246,24 +249,50 @@ export function AdminPage() {
       });
   }, []);
 
-  // Poll session validity every 12s so remote kick logs out target device without tripping on transient blips
+  // Live presence heartbeat every 10s + immediate cleanup when closing tab/browser
   useEffect(() => {
     if (!authenticated) return;
-    const timer = setInterval(async () => {
+    const sendHeartbeat = async () => {
       try {
-        const res = await fetch('/api/admin/session', { credentials: 'include' });
-        if (!res.ok) return;
-        const d = await res.json();
-        if (d.kicked) {
-          handleKicked();
-        } else if (d.authenticated === false) {
-          setAuthenticated(false);
+        const res = await fetch('/api/admin/heartbeat', {
+          method: 'POST',
+          credentials: 'include',
+        });
+        if (res.status === 401) {
+          const d = await res.json().catch(() => ({}));
+          if (d?.error === 'SESSION_KICKED') handleKicked();
+          else setAuthenticated(false);
+          return;
+        }
+        if (res.ok) {
+          const d = await res.json();
+          if (Array.isArray(d.sessions)) {
+            setSessions(d.sessions);
+            setStats((prev) => ({ ...prev, activeAdmins: d.sessions.length }));
+          }
         }
       } catch {
-        // ignore transient network check
+        // offline or transient drop
       }
-    }, 12000);
-    return () => clearInterval(timer);
+    };
+
+    const timer = setInterval(sendHeartbeat, 10000);
+
+    const handleTabClose = () => {
+      try {
+        navigator.sendBeacon('/api/admin/session/close');
+      } catch {
+        // ignore
+      }
+    };
+    window.addEventListener('pagehide', handleTabClose);
+    window.addEventListener('beforeunload', handleTabClose);
+
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener('pagehide', handleTabClose);
+      window.removeEventListener('beforeunload', handleTabClose);
+    };
   }, [authenticated]);
 
   const handleLogin = async (e: React.FormEvent) => {
@@ -577,8 +606,11 @@ export function AdminPage() {
     );
   }
 
-  const filteredOrders = orders.filter((o) => {
-    const matchStatus = orderStatusFilter === 'all' || o.status === orderStatusFilter;
+  const activeOrdersOnly = orders.filter((o) => o.status !== 'completed');
+  const archivedOrdersOnly = orders.filter((o) => o.status === 'completed');
+
+  const filteredOrders = (orderViewMode === 'archive' ? archivedOrdersOnly : activeOrdersOnly).filter((o) => {
+    const matchStatus = orderViewMode === 'archive' || orderStatusFilter === 'all' || o.status === orderStatusFilter;
     const q = orderSearch.trim().toLowerCase();
     const matchQuery =
       !q ||
@@ -587,6 +619,10 @@ export function AdminPage() {
       o.customer_phone.toLowerCase().includes(q);
     return matchStatus && matchQuery;
   });
+
+  const activeCustomOrdersOnly = customOrders.filter((c) => c.status !== 'completed');
+  const archivedCustomOrdersOnly = customOrders.filter((c) => c.status === 'completed');
+  const visibleCustomOrders = customOrderViewMode === 'archive' ? archivedCustomOrdersOnly : activeCustomOrdersOnly;
 
   const tabs: { id: AdminTab; ar: string; en: string }[] = [
     { id: 'overview', ar: 'الإحصائيات', en: 'Overview' },
@@ -654,10 +690,10 @@ export function AdminPage() {
       {/* 1. OVERVIEW + ACTIVE ADMIN SESSIONS MONITORING */}
       {tab === 'overview' && (
         <div className="space-y-8">
-          <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
+          <div className="grid grid-cols-2 lg:grid-cols-6 gap-4">
             <div className="border border-[#E6E1D8] dark:border-[#2E261F] bg-[#F8F7F4] dark:bg-[#1E1915] p-5">
               <p className="text-[11px] uppercase tracking-wider text-[#5C554E] dark:text-[#A89E93]">
-                {t('إجمالي الطلبات', 'Total Orders')}
+                {t('الطلبات النشطة', 'Active Orders')}
               </p>
               <p className="font-editorial text-3xl font-semibold mt-2">{stats.totalOrders}</p>
             </div>
@@ -668,10 +704,16 @@ export function AdminPage() {
               <p className="font-editorial text-3xl font-semibold mt-2 text-[#8B1E24]">{stats.pendingOrders}</p>
             </div>
             <div className="border border-[#E6E1D8] dark:border-[#2E261F] bg-[#F8F7F4] dark:bg-[#1E1915] p-5">
-              <p className="text-[11px] uppercase tracking-wider text-[#15803D]">
-                {t('المؤكدة والمكتملة', 'Confirmed & Done')}
+              <p className="text-[11px] uppercase tracking-wider text-[#7C4728] dark:text-[#C59B6D]">
+                {t('قيد التنفيذ والتوصيل', 'In Progress')}
               </p>
-              <p className="font-editorial text-3xl font-semibold mt-2 text-[#15803D]">{stats.confirmedOrders}</p>
+              <p className="font-editorial text-3xl font-semibold mt-2 text-[#7C4728] dark:text-[#C59B6D]">{stats.confirmedOrders}</p>
+            </div>
+            <div className="border border-[#E6E1D8] dark:border-[#2E261F] bg-[#F8F7F4] dark:bg-[#1E1915] p-5">
+              <p className="text-[11px] uppercase tracking-wider text-[#15803D]">
+                {t('الأرشيف (المكتملة)', 'Archived Done')}
+              </p>
+              <p className="font-editorial text-3xl font-semibold mt-2 text-[#15803D]">{stats.archivedOrders || 0}</p>
             </div>
             <div className="border border-[#E6E1D8] dark:border-[#2E261F] bg-[#F8F7F4] dark:bg-[#1E1915] p-5">
               <p className="text-[11px] uppercase tracking-wider text-[#7C4728] dark:text-[#C59B6D]">
@@ -920,14 +962,64 @@ export function AdminPage() {
                       placeholder="CTA EN"
                       className="border border-[#E6E1D8] dark:border-[#2E261F] bg-transparent px-3 py-2"
                     />
-                    <input
-                      value={slide.cta_link}
-                      onChange={(e) =>
-                        setSlides((prev) => prev.map((s, i) => (i === idx ? { ...s, cta_link: e.target.value } : s)))
-                      }
-                      placeholder="Link (#catalog)"
-                      className="border border-[#E6E1D8] dark:border-[#2E261F] bg-transparent px-3 py-2 sm:col-span-2"
-                    />
+                    <div className="sm:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      <div>
+                        <label className="block text-[10px] uppercase tracking-wider mb-1 text-[#7C4728] dark:text-[#C59B6D]">
+                          {t('وجهة الزر (الصفحة أو القسم)', 'Button Destination Page')}
+                        </label>
+                        <select
+                          value={
+                            [
+                              '/shop',
+                              '/category/special-packages',
+                              '/category/horse-gear',
+                              '/category/helmets-protection',
+                              '/category/equestrian-apparel',
+                              '/category/boots-belts',
+                              '/category/horse-care',
+                              '/custom-order',
+                              '/track',
+                              '/policy',
+                            ].includes(slide.cta_link)
+                              ? slide.cta_link
+                              : 'custom'
+                          }
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            if (val !== 'custom') {
+                              setSlides((prev) => prev.map((s, i) => (i === idx ? { ...s, cta_link: val } : s)));
+                            }
+                          }}
+                          className="w-full border border-[#E6E1D8] dark:border-[#2E261F] bg-white dark:bg-[#12100E] px-3 py-2 text-[12px]"
+                        >
+                          <option value="/shop">{t('المتجر الكامل (جميع المنتجات)', 'Full Shop (/shop)')}</option>
+                          <option value="/category/special-packages">{t('قسم الباكجات والعروض الخاصة', 'Special Packages')}</option>
+                          <option value="/category/horse-gear">{t('قسم معدات الخيل والسروج', 'Horse Gear')}</option>
+                          <option value="/category/helmets-protection">{t('قسم الخوذ ومعدات الحماية', 'Helmets & Protection')}</option>
+                          <option value="/category/equestrian-apparel">{t('قسم ملابس الفروسية', 'Equestrian Apparel')}</option>
+                          <option value="/category/boots-belts">{t('قسم أحذية وأحزمة الفروسية', 'Boots & Belts')}</option>
+                          <option value="/category/horse-care">{t('قسم العناية بالخيل', 'Horse Care')}</option>
+                          <option value="/custom-order">{t('صفحة الطلب الخاص العالمي', 'Global Custom Order')}</option>
+                          <option value="/track">{t('صفحة تتبع الطلب', 'Track Order Page')}</option>
+                          <option value="/policy">{t('صفحة السياسات والشروط', 'Policy & Terms')}</option>
+                          <option value="custom">{t('رابط مخصص يدوي...', 'Custom URL...')}</option>
+                        </select>
+                      </div>
+
+                      <div>
+                        <label className="block text-[10px] uppercase tracking-wider mb-1 text-[#5C554E] dark:text-[#A89E93]">
+                          {t('الرابط المباشر للزر', 'Direct Button Link')}
+                        </label>
+                        <input
+                          value={slide.cta_link}
+                          onChange={(e) =>
+                            setSlides((prev) => prev.map((s, i) => (i === idx ? { ...s, cta_link: e.target.value } : s)))
+                          }
+                          placeholder="/shop"
+                          className="w-full border border-[#E6E1D8] dark:border-[#2E261F] bg-transparent px-3 py-2 text-[12px]"
+                        />
+                      </div>
+                    </div>
                   </div>
                 </div>
                 <button
@@ -2036,9 +2128,35 @@ export function AdminPage() {
         </div>
       )}
 
-      {/* 4. REGULAR ORDERS */}
+      {/* 4. REGULAR ORDERS (ACTIVE + ARCHIVE) */}
       {tab === 'orders' && (
         <div className="space-y-5">
+          {/* Active vs Completed Archive Sub-tabs */}
+          <div className="flex flex-wrap items-center gap-2 border-b border-[#E6E1D8] dark:border-[#2E261F] pb-3">
+            <button
+              type="button"
+              onClick={() => setOrderViewMode('active')}
+              className={`px-4 py-2 rounded-xl text-[12px] font-medium border transition-colors ${
+                orderViewMode === 'active'
+                  ? 'border-[#7C4728] bg-[#7C4728] text-white'
+                  : 'border-[#E6E1D8] dark:border-[#2E261F] hover:border-[#7C4728]'
+              }`}
+            >
+              {t('الطلبات النشطة', 'Active Orders')} ({activeOrdersOnly.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setOrderViewMode('archive')}
+              className={`px-4 py-2 rounded-xl text-[12px] font-medium border transition-colors ${
+                orderViewMode === 'archive'
+                  ? 'border-[#15803D] bg-[#15803D] text-white'
+                  : 'border-[#E6E1D8] dark:border-[#2E261F] hover:border-[#15803D]'
+              }`}
+            >
+              {t('أرشيف الطلبات المكتملة', 'Completed Archive')} ({archivedOrdersOnly.length})
+            </button>
+          </div>
+
           <div className="flex flex-col sm:flex-row gap-3">
             <div className="relative flex-1">
               <Search size={15} strokeWidth={1.25} className="absolute top-3 start-3 text-[#6D655D]" />
@@ -2049,19 +2167,29 @@ export function AdminPage() {
                 className="w-full border border-[#E6E1D8] dark:border-[#2E261F] bg-transparent ps-9 pe-3 py-2"
               />
             </div>
-            <select
-              value={orderStatusFilter}
-              onChange={(e) => setOrderStatusFilter(e.target.value)}
-              className="border border-[#E6E1D8] dark:border-[#2E261F] bg-white dark:bg-[#12100E] px-3 py-2"
-            >
-              <option value="all">{t('جميع الحالات', 'All Statuses')}</option>
-              <option value="pending_payment">{t('بانتظار دفع العربون', 'Awaiting Deposit Payment')}</option>
-              <option value="confirmed_deposit">{t('تم تأكيد الحجز', 'Booking Confirmed')}</option>
-              <option value="shipped">{t('تم الشحن', 'Shipped')}</option>
-              <option value="completed">{t('مكتمل', 'Completed')}</option>
-              <option value="cancelled">{t('ملغي', 'Cancelled')}</option>
-            </select>
+            {orderViewMode === 'active' && (
+              <select
+                value={orderStatusFilter}
+                onChange={(e) => setOrderStatusFilter(e.target.value)}
+                className="border border-[#E6E1D8] dark:border-[#2E261F] bg-white dark:bg-[#12100E] px-3 py-2"
+              >
+                <option value="all">{t('جميع الحالات النشطة', 'All Active Statuses')}</option>
+                <option value="pending_payment">{t('بانتظار دفع العربون', 'Awaiting Deposit Payment')}</option>
+                <option value="confirmed_deposit">{t('تم تأكيد الحجز', 'Booking Confirmed')}</option>
+                <option value="shipped">{t('تم الشحن', 'Shipped')}</option>
+                <option value="out_for_delivery">{t('جاري التوصيل', 'Out for Delivery')}</option>
+                <option value="cancelled">{t('ملغي', 'Cancelled')}</option>
+              </select>
+            )}
           </div>
+
+          {filteredOrders.length === 0 ? (
+            <div className="border border-[#E6E1D8] dark:border-[#2E261F] p-10 text-center text-[13px] text-[#5C554E] dark:text-[#A89E93]">
+              {orderViewMode === 'archive'
+                ? t('لا توجد طلبات مكتملة في الأرشيف بعد.', 'No completed orders in archive yet.')
+                : t('لا توجد طلبات نشطة مطابقة.', 'No matching active orders.')}
+            </div>
+          ) : null}
 
           <div className="space-y-4">
             {filteredOrders.map((o) => {
@@ -2093,7 +2221,8 @@ export function AdminPage() {
                       <option value="pending_payment">{t('بانتظار دفع العربون', 'Awaiting Deposit Payment')}</option>
                       <option value="confirmed_deposit">{t('تم تأكيد الحجز', 'Booking Confirmed')}</option>
                       <option value="shipped">{t('تم الشحن', 'Shipped')}</option>
-                      <option value="completed">{t('مكتمل', 'Completed')}</option>
+                      <option value="out_for_delivery">{t('جاري التوصيل', 'Out for Delivery')}</option>
+                      <option value="completed">{t('مكتمل (نقل للأرشيف)', 'Completed (Archive)')}</option>
                       <option value="cancelled">{t('ملغي', 'Cancelled')}</option>
                     </select>
                   </div>
@@ -2128,13 +2257,40 @@ export function AdminPage() {
       {/* 5. GLOBAL CUSTOM ORDERS */}
       {tab === 'custom_orders' && (
         <div className="space-y-4">
-          <h2 className="font-editorial text-2xl font-medium">
-            {t('الطلبات الخاصة من المواقع العالمية', 'Global Custom Orders')}
-          </h2>
-          {customOrders.length === 0 ? (
-            <p className="text-[13px] text-[#5C554E]">{t('لا توجد طلبات خاصة حالياً.', 'No custom orders yet.')}</p>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="font-editorial text-2xl font-medium">
+              {t('الطلبات الخاصة من المواقع العالمية', 'Global Custom Orders')}
+            </h2>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setCustomOrderViewMode('active')}
+                className={`px-3.5 py-1.5 rounded-xl text-[12px] border ${
+                  customOrderViewMode === 'active'
+                    ? 'border-[#7C4728] bg-[#7C4728] text-white'
+                    : 'border-[#E6E1D8] dark:border-[#2E261F]'
+                }`}
+              >
+                {t('النشطة', 'Active')} ({activeCustomOrdersOnly.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setCustomOrderViewMode('archive')}
+                className={`px-3.5 py-1.5 rounded-xl text-[12px] border ${
+                  customOrderViewMode === 'archive'
+                    ? 'border-[#15803D] bg-[#15803D] text-white'
+                    : 'border-[#E6E1D8] dark:border-[#2E261F]'
+                }`}
+              >
+                {t('الأرشيف (المكتملة)', 'Archive')} ({archivedCustomOrdersOnly.length})
+              </button>
+            </div>
+          </div>
+
+          {visibleCustomOrders.length === 0 ? (
+            <p className="text-[13px] text-[#5C554E]">{t('لا توجد طلبات في هذا القسم حالياً.', 'No custom orders in this view.')}</p>
           ) : (
-            customOrders.map((c) => {
+            visibleCustomOrders.map((c) => {
               const phoneClean = c.customer_phone.replace(/\D/g, '');
               const waLink = `https://wa.me/${phoneClean.startsWith('967') ? phoneClean : `967${phoneClean}`}`;
               return (
@@ -2165,7 +2321,8 @@ export function AdminPage() {
                       <option value="pending_payment">{t('بانتظار دفع العربون', 'Awaiting Deposit Payment')}</option>
                       <option value="confirmed_deposit">{t('تم تأكيد الحجز', 'Booking Confirmed')}</option>
                       <option value="shipped">{t('تم الشحن', 'Shipped')}</option>
-                      <option value="completed">{t('مكتمل', 'Completed')}</option>
+                      <option value="out_for_delivery">{t('جاري التوصيل', 'Out for Delivery')}</option>
+                      <option value="completed">{t('مكتمل (نقل للأرشيف)', 'Completed (Archive)')}</option>
                       <option value="cancelled">{t('ملغي', 'Cancelled')}</option>
                     </select>
                   </div>
