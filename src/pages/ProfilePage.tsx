@@ -150,18 +150,21 @@ export const ProfilePage: React.FC = () => {
         body: JSON.stringify(form),
       });
 
-      if (res.ok) {
-        const data = await res.json();
-        applyLocalAndContextUpdate(data.user || form);
-      } else {
-        applyLocalAndContextUpdate(form);
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setErrorMsg(
+          isAr
+            ? 'تعذر حفظ التعديلات في السيرفر، تأكد من اتصالك أو أعد تسجيل الدخول.'
+            : 'Could not save profile changes. Please check connection or sign in again.'
+        );
+        return;
       }
 
+      applyLocalAndContextUpdate(data.user || form);
       setSavedSuccess(true);
       setTimeout(() => setSavedSuccess(false), 4000);
     } catch {
-      applyLocalAndContextUpdate(form);
-      setSavedSuccess(true);
+      setErrorMsg(isAr ? 'حدث خطأ في الاتصال بالسيرفر.' : 'Server connection error.');
     } finally {
       setSaving(false);
     }
