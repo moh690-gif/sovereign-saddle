@@ -31,6 +31,7 @@ interface StoreContextValue {
   cities: DeliveryCity[];
   banks: BankAccount[];
   user: User | null;
+  updateUser: (updatedUser: User) => void;
   wishlist: number[];
   notifications: NotificationItem[];
   unreadCount: number;
@@ -204,6 +205,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const setCurrency = (c: Currency) => setCurrencyState(c);
   const toggleCurrency = () =>
     setCurrencyState((prev) => (prev === 'YER' ? 'SAR' : prev === 'SAR' ? 'USD' : 'YER'));
+
+  const updateUser = useCallback((updatedUser: User) => {
+    setUser(updatedUser);
+  }, []);
 
   const openAuthModal = (onSuccess?: () => void) => {
     setAuthSuccessCallback(() => onSuccess || null);
@@ -380,6 +385,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         cities,
         banks,
         user,
+        updateUser,
         wishlist,
         notifications,
         unreadCount,
