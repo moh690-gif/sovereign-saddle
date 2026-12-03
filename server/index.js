@@ -222,9 +222,9 @@ const requireUser = ah(async (req, res, next) => {
 
 async function pruneStaleAdminSessions() {
   if (process.env.DATABASE_URL || process.env.POSTGRES_URL) {
-    await execute("DELETE FROM admin_sessions WHERE last_active < NOW() - INTERVAL '30 seconds'");
+    await execute("DELETE FROM admin_sessions WHERE last_active < NOW() - INTERVAL '10 minutes'");
   } else {
-    await execute("DELETE FROM admin_sessions WHERE datetime(last_active) < datetime('now', '-30 seconds')");
+    await execute("DELETE FROM admin_sessions WHERE datetime(last_active) < datetime('now', '-10 minutes')");
   }
 }
 
@@ -1236,6 +1236,20 @@ app.post(
   })
 );
 
+// Reset / Clear Sales & Deposits Counter
+app.post(
+  '/api/admin/sales/reset',
+  requireAdmin,
+  ah(async (_req, res) => {
+    const nowIso = new Date().toISOString();
+    await execute(
+      'INSERT INTO store_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
+      ['sales_reset_at', nowIso]
+    );
+    res.json({ ok: true, sales_reset_at: nowIso });
+  })
+);
+
 // Remote Kick Specific Admin Session (Cannot kick self)
 app.delete(
   '/api/admin/sessions/:sessionId',
@@ -1316,11 +1330,18 @@ app.get(
     const confirmedOrders =
       activeOrdersList.filter((o) => ['confirmed_deposit', 'shipped', 'out_for_delivery'].includes(o.status)).length +
       activeCustomOrdersList.filter((c) => ['confirmed_deposit', 'shipped', 'out_for_delivery'].includes(c.status)).length;
+    const resetCutoff = settings.sales_reset_at ? new Date(settings.sales_reset_at).getTime() : 0;
+    const isAfterReset = (o) => {
+      if (!resetCutoff || Number.isNaN(resetCutoff)) return true;
+      const t = new Date(o.created_at).getTime();
+      return Number.isNaN(t) ? true : t >= resetCutoff;
+    };
+
     const totalSalesYer = orders
-      .filter((o) => o.status !== 'cancelled')
+      .filter((o) => o.status !== 'cancelled' && isAfterReset(o))
       .reduce((acc, o) => acc + (Number(o.total_yer) || 0), 0);
     const totalDepositReceivedYer = orders
-      .filter((o) => ['confirmed_deposit', 'shipped', 'out_for_delivery', 'completed'].includes(o.status))
+      .filter((o) => ['confirmed_deposit', 'shipped', 'out_for_delivery', 'completed'].includes(o.status) && isAfterReset(o))
       .reduce((acc, o) => acc + (Number(o.deposit_yer) || 0), 0);
 
     res.json({
