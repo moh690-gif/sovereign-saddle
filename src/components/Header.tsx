@@ -102,7 +102,7 @@ export function Header() {
 
       {/* Main Sticky Header */}
       <header className="sticky top-0 z-40 bg-white/95 dark:bg-[#12100E]/95 backdrop-blur-md border-b border-[#E6E1D8] dark:border-[#2E261F] overflow-x-clip">
-        {/* Mobile Header: Menu, Logo (Center), Instant Search + Heart + Bell + Bag */}
+        {/* Mobile Header */}
         <div className="flex md:hidden items-center justify-between px-3 h-16">
           <div className="flex items-center gap-1">
             <button
@@ -133,7 +133,11 @@ export function Header() {
               aria-label={t('المفضلة', 'Saved')}
               className="relative flex h-9 w-9 items-center justify-center rounded-xl text-[#111111] dark:text-[#F2ECE4]"
             >
-              <Heart size={18} strokeWidth={1.25} className={wishlist.length > 0 ? 'text-[#8B1E24] fill-[#8B1E24]' : ''} />
+              <Heart
+                size={18}
+                strokeWidth={1.25}
+                className={wishlist.length > 0 ? 'text-[#8B1E24] fill-[#8B1E24]' : ''}
+              />
               {wishlist.length > 0 && (
                 <span className="absolute top-0.5 end-0.5 min-w-[15px] h-[15px] px-1 rounded-full flex items-center justify-center bg-[#7C4728] text-white text-[9px] font-medium">
                   {wishlist.length}
@@ -175,7 +179,7 @@ export function Header() {
           </div>
         </div>
 
-        {/* Desktop Header: Clean, Non-Overlapping Multi-Page Navigation */}
+        {/* Desktop Header */}
         <div className="hidden md:flex items-center justify-between gap-4 max-w-7xl mx-auto px-6 lg:px-8 h-20">
           <Link to="/" className="shrink-0">
             <BrandLogo />
@@ -273,7 +277,11 @@ export function Header() {
               aria-label={t('المحفوظات', 'Saved')}
               className="relative p-1.5 text-[#111111] dark:text-[#F2ECE4] hover:text-[#7C4728] dark:hover:text-[#C59B6D] shrink-0"
             >
-              <Heart size={18} strokeWidth={1.25} className={wishlist.length > 0 ? 'fill-[#8B1E24] text-[#8B1E24]' : ''} />
+              <Heart
+                size={18}
+                strokeWidth={1.25}
+                className={wishlist.length > 0 ? 'fill-[#8B1E24] text-[#8B1E24]' : ''}
+              />
               {wishlist.length > 0 && (
                 <span className="absolute -top-0.5 -end-0.5 h-3.5 min-w-[14px] px-1 flex items-center justify-center bg-[#7C4728] text-white text-[9px]">
                   {wishlist.length}
@@ -397,7 +405,7 @@ export function Header() {
         )}
       </AnimatePresence>
 
-      {/* Instant Search Overlay (Mobile & Desktop) */}
+      {/* Instant Search Overlay */}
       <AnimatePresence>
         {searchOpen && (
           <div className="fixed inset-0 z-50 flex items-start justify-center p-4 pt-14 md:pt-20 overflow-y-auto">
@@ -668,7 +676,11 @@ export function Header() {
           to="/saved"
           className="relative flex flex-col items-center justify-center gap-0.5 text-[10px] text-[#111111] dark:text-[#F2ECE4]"
         >
-          <Heart size={18} strokeWidth={1.25} className={wishlist.length > 0 ? 'fill-[#8B1E24] text-[#8B1E24]' : ''} />
+          <Heart
+            size={18}
+            strokeWidth={1.25}
+            className={wishlist.length > 0 ? 'fill-[#8B1E24] text-[#8B1E24]' : ''}
+          />
           <span>{t('المحفوظات', 'Saved')}</span>
           {wishlist.length > 0 && (
             <span className="absolute top-1 end-4 min-w-[14px] h-[14px] px-1 rounded-full bg-[#7C4728] text-white text-[9px] flex items-center justify-center">
