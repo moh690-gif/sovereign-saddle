@@ -124,6 +124,23 @@ function cleanImageList(images) {
   return images.map((img) => cleanUrl(img, true)).filter(Boolean);
 }
 
+function normalizeGpsLocation(raw) {
+  if (!raw) return null;
+  const obj = typeof raw === 'string' ? safeJsonParse(raw, null) : raw;
+  if (!obj || typeof obj !== 'object') return null;
+  const lat = Number(obj.lat);
+  const lng = Number(obj.lng);
+  const mapUrl = cleanUrl(obj.mapUrl || (Number.isFinite(lat) && Number.isFinite(lng) ? `https://www.google.com/maps?q=${lat},${lng}` : ''), false);
+  const label = cleanText(obj.label || '', 200);
+  if (!mapUrl && (!Number.isFinite(lat) || !Number.isFinite(lng))) return null;
+  return {
+    ...(Number.isFinite(lat) ? { lat } : {}),
+    ...(Number.isFinite(lng) ? { lng } : {}),
+    mapUrl,
+    label,
+  };
+}
+
 function parseDeviceInfo(uaRaw) {
   const ua = String(uaRaw || '');
   let os = 'Unknown OS';
@@ -209,14 +226,57 @@ function extractBearer(req, headerName = 'authorization') {
   return '';
 }
 
+function formatUserRecord(row) {
+  if (!row) return null;
+  return {
+    id: row.id,
+    name: row.name,
+    email: row.email,
+    phone: row.phone,
+    avatar_url: row.avatar_url,
+    city: row.city || '',
+    rider_level: row.rider_level || '',
+    helmet_size: row.helmet_size || '',
+    boot_size: row.boot_size || '',
+    gps_location: normalizeGpsLocation(row.gps_location_json),
+    created_at: row.created_at,
+  };
+}
+
+let ensuredProfileColumns = false;
+async function ensureProfileColumns() {
+  if (ensuredProfileColumns) return;
+  const alters = [
+    'ALTER TABLE users ADD COLUMN city TEXT',
+    'ALTER TABLE users ADD COLUMN rider_level TEXT',
+    'ALTER TABLE users ADD COLUMN helmet_size TEXT',
+    'ALTER TABLE users ADD COLUMN boot_size TEXT',
+    'ALTER TABLE users ADD COLUMN gps_location_json TEXT',
+  ];
+  for (const sql of alters) {
+    try {
+      await execute(sql);
+    } catch {
+      // Column may already exist
+    }
+  }
+  ensuredProfileColumns = true;
+}
+
+async function fetchUserById(userId) {
+  await ensureProfileColumns();
+  const row = await queryOne(
+    'SELECT id, name, email, phone, avatar_url, city, rider_level, helmet_size, boot_size, gps_location_json, created_at FROM users WHERE id = ?',
+    [Number(userId)]
+  );
+  return formatUserRecord(row);
+}
+
 async function getAuthUser(req) {
   const token = req.cookies?.ss_user_token || extractBearer(req, 'authorization');
   const parsed = verifyWithSecret(token, USER_SESSION_SECRET);
   if (!parsed?.userId || parsed?.scope !== 'customer') return null;
-  const user = await queryOne('SELECT id, name, email, phone, avatar_url, created_at FROM users WHERE id = ?', [
-    Number(parsed.userId),
-  ]);
-  return user || null;
+  return fetchUserById(Number(parsed.userId));
 }
 
 const requireUser = ah(async (req, res, next) => {
@@ -537,6 +597,71 @@ app.get(
   })
 );
 
+// --- User Profile Update (Name, Phone, Email, Equestrian Sizes & GPS) ---
+app.put(
+  '/api/user/profile',
+  requireUser,
+  ah(async (req, res) => {
+    await ensureProfileColumns();
+
+    const name = cleanText(req.body.name ?? req.user.name, 120);
+    const phoneRaw = req.body.phone !== undefined ? cleanText(req.body.phone, 40).replace(/\s+/g, '') : req.user.phone;
+    const emailRaw =
+      req.body.email !== undefined ? cleanText(req.body.email, 160).toLowerCase() : req.user.email;
+    const city = req.body.city !== undefined ? cleanText(req.body.city, 100) : req.user.city || '';
+    const rider_level =
+      req.body.rider_level !== undefined ? cleanText(req.body.rider_level, 100) : req.user.rider_level || '';
+    const helmet_size =
+      req.body.helmet_size !== undefined ? cleanText(req.body.helmet_size, 50) : req.user.helmet_size || '';
+    const boot_size =
+      req.body.boot_size !== undefined ? cleanText(req.body.boot_size, 50) : req.user.boot_size || '';
+
+    if (!name) {
+      return res.status(400).json({ error: 'NAME_REQUIRED' });
+    }
+    if (!phoneRaw || phoneRaw.replace(/\D/g, '').length < 6) {
+      return res.status(400).json({ error: 'INVALID_PHONE' });
+    }
+
+    const emailToSave = emailRaw || null;
+    if (emailToSave && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailToSave)) {
+      return res.status(400).json({ error: 'INVALID_EMAIL' });
+    }
+
+    const gps =
+      req.body.gps_location !== undefined
+        ? normalizeGpsLocation(req.body.gps_location)
+        : req.user.gps_location || null;
+
+    await execute(
+      `UPDATE users SET
+        name = ?,
+        phone = ?,
+        email = ?,
+        city = ?,
+        rider_level = ?,
+        helmet_size = ?,
+        boot_size = ?,
+        gps_location_json = ?
+      WHERE id = ?`,
+      [
+        name,
+        phoneRaw,
+        emailToSave,
+        city,
+        rider_level,
+        helmet_size,
+        boot_size,
+        gps ? JSON.stringify(gps) : null,
+        req.user.id,
+      ]
+    );
+
+    const updatedUser = await fetchUserById(req.user.id);
+    res.json({ ok: true, user: updatedUser });
+  })
+);
+
 // --- Product Details + Reviews ---
 app.get(
   '/api/products/:slugOrId',
@@ -616,6 +741,7 @@ app.post(
   '/api/auth/register',
   authLimiter,
   ah(async (req, res) => {
+    await ensureProfileColumns();
     const name = cleanText(req.body.name, 120);
     const idClean = cleanText(req.body.identifier, 160);
     const password = String(req.body.password || '');
@@ -657,7 +783,7 @@ app.post(
     const token = signWithSecret({ userId, scope: 'customer' }, USER_SESSION_SECRET);
     res.cookie('ss_user_token', token, cookieOptions(req, 30 * 24 * 3600 * 1000));
     const [user, wishRows, notifications] = await Promise.all([
-      queryOne('SELECT id, name, email, phone, avatar_url, created_at FROM users WHERE id = ?', [userId]),
+      fetchUserById(userId),
       queryAll('SELECT product_id FROM wishlist WHERE user_id = ?', [userId]),
       queryAll('SELECT * FROM notifications WHERE user_id = ? ORDER BY id DESC', [userId]),
     ]);
@@ -669,6 +795,7 @@ app.post(
   '/api/auth/login',
   authLimiter,
   ah(async (req, res) => {
+    await ensureProfileColumns();
     const idClean = cleanText(req.body.identifier, 160);
     const password = String(req.body.password || '');
     const { guestWishlist, guestCart } = req.body;
@@ -698,13 +825,7 @@ app.post(
 
     const token = signWithSecret({ userId: userRow.id, scope: 'customer' }, USER_SESSION_SECRET);
     res.cookie('ss_user_token', token, cookieOptions(req, 30 * 24 * 3600 * 1000));
-    const user = {
-      id: userRow.id,
-      name: userRow.name,
-      email: userRow.email,
-      phone: userRow.phone,
-      avatar_url: userRow.avatar_url,
-    };
+    const user = await fetchUserById(userRow.id);
     const [wishRows, notifications] = await Promise.all([
       queryAll('SELECT product_id FROM wishlist WHERE user_id = ?', [user.id]),
       queryAll('SELECT * FROM notifications WHERE user_id = ? ORDER BY id DESC', [user.id]),
@@ -739,6 +860,7 @@ app.post(
   '/api/auth/google',
   authLimiter,
   ah(async (req, res) => {
+    await ensureProfileColumns();
     const { idToken, email, name, googleId, guestWishlist, guestCart } = req.body;
     let verifiedEmail = null;
     let verifiedName = null;
@@ -786,13 +908,7 @@ app.post(
 
     const token = signWithSecret({ userId: userRow.id, scope: 'customer' }, USER_SESSION_SECRET);
     res.cookie('ss_user_token', token, cookieOptions(req, 30 * 24 * 3600 * 1000));
-    const user = {
-      id: userRow.id,
-      name: userRow.name,
-      email: userRow.email,
-      phone: userRow.phone,
-      avatar_url: userRow.avatar_url,
-    };
+    const user = await fetchUserById(userRow.id);
     const [wishRows, notifications] = await Promise.all([
       queryAll('SELECT product_id FROM wishlist WHERE user_id = ?', [user.id]),
       queryAll('SELECT * FROM notifications WHERE user_id = ? ORDER BY id DESC', [user.id]),
@@ -935,7 +1051,15 @@ app.post(
     const customer_name = cleanText(req.body.customer_name, 120);
     const customer_phone = cleanText(req.body.customer_phone, 40);
     const city_id = Number(req.body.city_id);
-    const address = cleanText(req.body.address, 300);
+    const gps = normalizeGpsLocation(req.body.gps_location);
+    const rawAddress = cleanText(req.body.address, 300);
+    const address =
+      rawAddress ||
+      (gps
+        ? [gps.label ? `معلم قريب: ${gps.label}` : '', gps.mapUrl ? `GPS: ${gps.mapUrl}` : '']
+            .filter(Boolean)
+            .join(' | ')
+        : '');
     const notes = cleanText(req.body.notes, 500);
     const coupon_code = cleanText(req.body.coupon_code, 50);
     const { items, currency, terms_accepted } = req.body;
@@ -1072,7 +1196,7 @@ app.post(
       message_en: `Your order ${orderNumber} has been registered and is awaiting 50% deposit payment.`,
     });
 
-    res.json({ order: { ...order, items: normalizedItems } });
+    res.json({ order: { ...order, items: normalizedItems, gps_location: gps } });
   })
 );
 
@@ -1089,7 +1213,13 @@ app.post(
     const rawUrl = String(req.body.product_url || '').trim();
     const product_url = cleanUrl(rawUrl, false);
     const color_size = cleanText(req.body.color_size, 150);
-    const notes = cleanText(req.body.notes, 600);
+    const gps = normalizeGpsLocation(req.body.gps_location);
+    const gpsSummary = gps
+      ? [gps.label ? `معلم قريب: ${gps.label}` : '', gps.mapUrl ? `GPS: ${gps.mapUrl}` : '']
+          .filter(Boolean)
+          .join(' | ')
+      : '';
+    const notes = [cleanText(req.body.notes, 500), gpsSummary].filter(Boolean).join(' — ').slice(0, 600);
 
     if (!customer_name || !customer_phone || !product_name || !rawUrl) {
       return res.status(400).json({ error: 'MISSING_FIELDS' });
@@ -1117,7 +1247,7 @@ app.post(
       message_en: `Your global custom order ${orderNumber} (${product_name}) has been received and is awaiting review & deposit.`,
     });
 
-    res.json({ customOrder });
+    res.json({ customOrder: { ...customOrder, gps_location: gps } });
   })
 );
 
