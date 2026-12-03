@@ -146,7 +146,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const refreshBootstrap = useCallback(async () => {
     try {
-      const res = await fetch('/api/bootstrap', { credentials: 'include' });
+      const tok = localStorage.getItem('ss_user_tok') || '';
+      const res = await fetch('/api/bootstrap', {
+        credentials: 'include',
+        headers: tok ? { Authorization: `Bearer ${tok}` } : {},
+      });
       if (!res.ok) return;
       const data = await res.json();
       setSettings(data.settings || DEFAULT_SETTINGS);
@@ -225,6 +229,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const logout = async () => {
     await fetch('/api/auth/logout', { method: 'POST', credentials: 'include' });
+    localStorage.removeItem('ss_user_tok');
     setUser(null);
     setNotifications([]);
     setWishlist([]);
