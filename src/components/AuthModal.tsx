@@ -25,6 +25,9 @@ export function AuthModal() {
   };
 
   const finishAuth = (data: any) => {
+    if (data?.token) {
+      localStorage.setItem('ss_user_tok', data.token);
+    }
     setAuthData({
       user: data.user,
       wishlist: data.wishlist || [],
