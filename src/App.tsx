@@ -17,6 +17,7 @@ const ProductPage = lazy(() => import('./pages/ProductPage').then((m) => ({ defa
 const CheckoutPage = lazy(() => import('./pages/CheckoutPage').then((m) => ({ default: m.CheckoutPage })));
 const SavedPage = lazy(() => import('./pages/SavedPage').then((m) => ({ default: m.SavedPage })));
 const OrdersPage = lazy(() => import('./pages/OrdersPage').then((m) => ({ default: m.OrdersPage })));
+const ProfilePage = lazy(() => import('./pages/ProfilePage').then((m) => ({ default: m.ProfilePage })));
 const TrackOrderPage = lazy(() => import('./pages/TrackOrderPage').then((m) => ({ default: m.TrackOrderPage })));
 const PolicyPage = lazy(() => import('./pages/PolicyPage').then((m) => ({ default: m.PolicyPage })));
 const NotFoundPage = lazy(() => import('./pages/NotFoundPage').then((m) => ({ default: m.NotFoundPage })));
@@ -40,7 +41,6 @@ function RouteFallback() {
     </div>
   );
 }
-
 
 function RouteSeoManager() {
   const location = useLocation();
@@ -99,6 +99,9 @@ function RouteSeoManager() {
     } else if (pathname.startsWith('/track')) {
       title = 'تتبع حالة الطلب | Sovereign Saddle';
       desc = 'تابع حالة طلبك أو طلبك الخاص لحظياً برقم الطلب ورقم الجوال في Sovereign Saddle.';
+    } else if (pathname.startsWith('/profile')) {
+      title = 'الملف الشخصي وحسابي | Sovereign Saddle';
+      desc = 'إدارة بيانات حسابك الشخصي، رقم التواصل، وموقع التوصيل في Sovereign Saddle.';
     } else if (pathname.startsWith('/policy')) {
       title = 'السياسات وشروط الحجز والاستيراد | Sovereign Saddle';
       desc = 'اطلع على شروط الحجز، نظام العربون 50%، التوصيل، وسياسة الاستيراد لدى Sovereign Saddle.';
@@ -150,8 +153,8 @@ function AppShell() {
   return (
     <div className="min-h-screen flex flex-col bg-white dark:bg-[#12100E] text-[#111111] dark:text-[#F2ECE4] max-md:max-w-full max-md:overflow-x-hidden">
       <ScrollToTop />
-      {!isAdmin && <RouteSeoManager />
-      <Header />}
+      {!isAdmin && <RouteSeoManager />}
+      {!isAdmin && <Header />}
 
       <main className="flex-1">
         <Suspense fallback={<RouteFallback />}>
@@ -172,11 +175,14 @@ function AppShell() {
                 <Route path="/product/:slug" element={<ProductPage />} />
                 <Route path="/checkout" element={<CheckoutPage />} />
                 <Route path="/saved" element={<SavedPage />} />
+                <Route path="/wishlist" element={<SavedPage />} />
                 <Route path="/orders" element={<OrdersPage />} />
+                <Route path="/profile" element={<ProfilePage />} />
                 <Route path="/track" element={<TrackOrderPage />} />
                 <Route path="/policy" element={<PolicyPage />} />
                 <Route path="/admin" element={<AdminPage />} />
                 <Route path="/admin/*" element={<AdminPage />} />
+                <Route path="*" element={<NotFoundPage />} />
               </Routes>
             </motion.div>
           </AnimatePresence>
