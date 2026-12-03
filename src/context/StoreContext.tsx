@@ -296,19 +296,21 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const clearCart = () => setCart([]);
 
-  const sarRate = useMemo(() => Math.max(1, Number(settings.sar_rate) || 140), [settings.sar_rate]);
-  const usdRate = useMemo(() => Math.max(1, Number(settings.usd_rate) || 530), [settings.usd_rate]);
+  const sarRate = useMemo(() => Math.max(0.01, Number(settings.sar_rate) || 140), [settings.sar_rate]);
+  const usdRate = useMemo(() => Math.max(0.01, Number(settings.usd_rate) || 530), [settings.usd_rate]);
 
   const convertToSar = useCallback(
     (yerAmount: number) => {
-      return Number((yerAmount / sarRate).toFixed(2));
+      const val = yerAmount / sarRate;
+      return Math.abs(val - Math.round(val)) < 0.01 ? Math.round(val) : Number(val.toFixed(2));
     },
     [sarRate]
   );
 
   const convertToUsd = useCallback(
     (yerAmount: number) => {
-      return Number((yerAmount / usdRate).toFixed(2));
+      const val = yerAmount / usdRate;
+      return Math.abs(val - Math.round(val)) < 0.01 ? Math.round(val) : Number(val.toFixed(2));
     },
     [usdRate]
   );
