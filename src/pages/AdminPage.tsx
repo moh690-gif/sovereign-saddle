@@ -185,9 +185,22 @@ export function AdminPage() {
     setLoginError(t('تم إنهاء جلستك من قبل مسؤول آخر', 'Your session was terminated by another administrator'));
   };
 
+  const getAdminHeaders = (extra?: HeadersInit): HeadersInit => {
+    const savedToken = sessionStorage.getItem('ss_admin_tok') || '';
+    return {
+      ...(savedToken ? { 'X-Admin-Token': savedToken } : {}),
+      ...(extra || {}),
+    };
+  };
+
   const adminFetch = async (url: string, init?: RequestInit) => {
-    const res = await fetch(url, { credentials: 'include', ...init });
+    const res = await fetch(url, {
+      credentials: 'include',
+      ...init,
+      headers: getAdminHeaders(init?.headers),
+    });
     if (res.status === 401) {
+      sessionStorage.removeItem('ss_admin_tok');
       const copy = res.clone();
       const data = await copy.json().catch(() => ({}));
       if (data?.error === 'SESSION_KICKED') {
@@ -200,7 +213,7 @@ export function AdminPage() {
   };
 
   const loadDashboard = async () => {
-    const res = await adminFetch('/api/admin/dashboard');
+    const res = await adminFetch(`/api/admin/dashboard?_t=${Date.now()}`, { cache: 'no-store' });
     if (!res.ok) return;
     const data = await res.json();
     setStats(data.stats);
@@ -234,7 +247,7 @@ export function AdminPage() {
   };
 
   useEffect(() => {
-    fetch('/api/admin/session', { credentials: 'include' })
+    fetch('/api/admin/session', { credentials: 'include', headers: getAdminHeaders() })
       .then((r) => {
         if (!r.ok) throw new Error('SESSION_CHECK_FAILED');
         return r.json();
@@ -255,11 +268,12 @@ export function AdminPage() {
       });
   }, []);
 
-  // 10-Minute Inactivity Auto-Lock + Live Heartbeat every 45s
+  // 10-Minute Inactivity Auto-Lock + Ultra-Fast 3s Live Orders Sync (Survives Page Refresh!)
   useEffect(() => {
     if (!authenticated) return;
     const IDLE_LIMIT_MS = 10 * 60 * 1000; // 10 minutes
     let lastActivityAt = Date.now();
+    let syncInFlight = false;
 
     const bumpActivity = () => {
       lastActivityAt = Date.now();
@@ -268,22 +282,26 @@ export function AdminPage() {
     const activityEvents = ['mousemove', 'mousedown', 'keydown', 'touchstart', 'scroll'];
     activityEvents.forEach((ev) => window.addEventListener(ev, bumpActivity, { passive: true }));
 
-    const sendHeartbeat = async () => {
-      // Lock admin automatically if no movement/activity for 10 minutes
+    const syncLiveOrdersAndPresence = async () => {
       if (Date.now() - lastActivityAt >= IDLE_LIMIT_MS) {
-        await fetch('/api/admin/logout', { method: 'POST', credentials: 'include' }).catch(() => {});
+        await fetch('/api/admin/logout', { method: 'POST', credentials: 'include', headers: getAdminHeaders() }).catch(() => {});
+        sessionStorage.removeItem('ss_admin_tok');
         setAuthenticated(false);
         setPasswordInput('');
         setLoginError(t('تم قفل لوحة التحكم تلقائياً لعدم وجود حركة لمدة 10 دقائق.', 'Admin locked due to 10 minutes of inactivity.'));
         return;
       }
 
+      if (syncInFlight || document.visibilityState !== 'visible') return;
+      syncInFlight = true;
       try {
-        const res = await fetch('/api/admin/heartbeat', {
-          method: 'POST',
+        const res = await fetch(`/api/admin/live-orders?_t=${Date.now()}`, {
           credentials: 'include',
+          cache: 'no-store',
+          headers: getAdminHeaders(),
         });
         if (res.status === 401) {
+          sessionStorage.removeItem('ss_admin_tok');
           const d = await res.json().catch(() => ({}));
           if (d?.error === 'SESSION_KICKED') handleKicked();
           else setAuthenticated(false);
@@ -291,33 +309,26 @@ export function AdminPage() {
         }
         if (res.ok) {
           const d = await res.json();
-          if (Array.isArray(d.sessions)) {
-            setSessions(d.sessions);
-            setStats((prev) => ({ ...prev, activeAdmins: d.sessions.length }));
-          }
+          if (d.stats) setStats(d.stats);
+          if (Array.isArray(d.orders)) setOrders(d.orders);
+          if (Array.isArray(d.customOrders)) setCustomOrders(d.customOrders);
+          if (Array.isArray(d.sessions)) setSessions(d.sessions);
         }
       } catch {
-        // offline or transient drop
+        // ignore transient network blip
+      } finally {
+        syncInFlight = false;
       }
     };
 
-    const timer = setInterval(sendHeartbeat, 45000);
-
-    const handleTabClose = () => {
-      try {
-        navigator.sendBeacon('/api/admin/session/close');
-      } catch {
-        // ignore
-      }
-    };
-    window.addEventListener('pagehide', handleTabClose);
-    window.addEventListener('beforeunload', handleTabClose);
+    const liveSyncTimer = setInterval(syncLiveOrdersAndPresence, 3000);
+    const onFocus = () => syncLiveOrdersAndPresence();
+    window.addEventListener('focus', onFocus);
 
     return () => {
-      clearInterval(timer);
+      clearInterval(liveSyncTimer);
+      window.removeEventListener('focus', onFocus);
       activityEvents.forEach((ev) => window.removeEventListener(ev, bumpActivity));
-      window.removeEventListener('pagehide', handleTabClose);
-      window.removeEventListener('beforeunload', handleTabClose);
     };
   }, [authenticated]);
 
@@ -350,6 +361,9 @@ export function AdminPage() {
         }
         return;
       }
+      if (data.token) {
+        sessionStorage.setItem('ss_admin_tok', data.token);
+      }
       setAuthenticated(true);
       setCurrentSessionId(data.sessionId || '');
       loadDashboard();
@@ -373,7 +387,8 @@ export function AdminPage() {
   };
 
   const handleLogout = async () => {
-    await fetch('/api/admin/logout', { method: 'POST', credentials: 'include' });
+    await fetch('/api/admin/logout', { method: 'POST', credentials: 'include', headers: getAdminHeaders() });
+    sessionStorage.removeItem('ss_admin_tok');
     setAuthenticated(false);
     setPasswordInput('');
   };
@@ -529,6 +544,29 @@ export function AdminPage() {
   };
 
   const executeOrderStatusUpdate = async (orderId: number, status: string, isCustom = false) => {
+    // Immediate optimistic UI update so deletion or archive move happens instantaneously
+    if (status === 'cancelled') {
+      if (isCustom) {
+        setCustomOrders((prev) => prev.filter((c) => c.id !== orderId));
+      } else {
+        setOrders((prev) => prev.filter((o) => o.id !== orderId));
+      }
+      setStats((prev) => ({ ...prev, totalOrders: Math.max(0, prev.totalOrders - 1) }));
+    } else {
+      if (isCustom) {
+        setCustomOrders((prev) => prev.map((c) => (c.id === orderId ? { ...c, status: status as any } : c)));
+      } else {
+        setOrders((prev) => prev.map((o) => (o.id === orderId ? { ...o, status: status as any } : o)));
+      }
+      if (status === 'completed') {
+        setStats((prev) => ({
+          ...prev,
+          totalOrders: Math.max(0, prev.totalOrders - 1),
+          archivedOrders: (prev.archivedOrders || 0) + 1,
+        }));
+      }
+    }
+
     const endpoint = isCustom
       ? `/api/admin/custom-orders/${orderId}/status`
       : `/api/admin/orders/${orderId}/status`;
@@ -540,7 +578,9 @@ export function AdminPage() {
     if (res.ok) {
       await loadDashboard();
       showToast(
-        t('تم تحديث حالة الطلب وإرسال إشعار فوري للعميل.', 'Order status updated & customer notified live.')
+        status === 'cancelled'
+          ? t('تم إلغاء وحذف الطلب نهائياً وإشعار العميل.', 'Order cancelled and deleted permanently.')
+          : t('تم تحديث حالة الطلب وإرسال إشعار فوري للعميل.', 'Order status updated & customer notified live.')
       );
     }
   };
