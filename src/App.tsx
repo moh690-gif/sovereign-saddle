@@ -19,6 +19,7 @@ const SavedPage = lazy(() => import('./pages/SavedPage').then((m) => ({ default:
 const OrdersPage = lazy(() => import('./pages/OrdersPage').then((m) => ({ default: m.OrdersPage })));
 const TrackOrderPage = lazy(() => import('./pages/TrackOrderPage').then((m) => ({ default: m.TrackOrderPage })));
 const PolicyPage = lazy(() => import('./pages/PolicyPage').then((m) => ({ default: m.PolicyPage })));
+const NotFoundPage = lazy(() => import('./pages/NotFoundPage').then((m) => ({ default: m.NotFoundPage })));
 const AdminPage = lazy(() => import('./pages/AdminPage').then((m) => ({ default: m.AdminPage })));
 
 function ScrollToTop() {
@@ -40,6 +41,98 @@ function RouteFallback() {
   );
 }
 
+
+function RouteSeoManager() {
+  const location = useLocation();
+  useEffect(() => {
+    const baseUrl = window.location.origin || 'https://sovereign-saddle.vercel.app';
+    const pathname = location.pathname || '/';
+    const canonicalUrl = `${baseUrl}${pathname === '/' ? '/' : pathname}`;
+
+    let title = 'Sovereign Saddle | متجر أدوات ومستلزمات الفروسية والخيل في صنعاء واليمن';
+    let desc =
+      'متجر Sovereign Saddle لأفخم أدوات الفروسية، سروج الخيل، الخوذ المعتمدة، ملابس الفرسان، واللجام في صنعاء. توصيل لجميع أحياء صنعاء ومحافظات اليمن.';
+
+    if (pathname.startsWith('/shop')) {
+      title = 'المتجر الكامل | Sovereign Saddle — مستلزمات الفروسية في صنعاء واليمن';
+      desc = 'تصفح جميع منتجات ومعدات الفروسية والخيل المتوفرة في Sovereign Saddle مع خيارات الحجز والدفع بعدة عملات.';
+    } else if (pathname.startsWith('/category/')) {
+      const slugPart = decodeURIComponent(pathname.replace('/category/', '').split('/')[0] || '');
+      const catLabels: Record<string, { title: string; desc: string }> = {
+        'horse-gear': {
+          title: 'سروج ومعدات الخيل | Sovereign Saddle — صنعاء واليمن',
+          desc: 'سروج جلد طبيعي، لجم مبطنة، وإكسسوارات الخيل الفاخرة لدى Sovereign Saddle في صنعاء.',
+        },
+        'helmets-protection': {
+          title: 'الخوذ ومعدات حماية الفارس | Sovereign Saddle — صنعاء واليمن',
+          desc: 'خوذ فروسية معتمدة وسترات حماية عالية الجودة للفرسان في صنعاء وجميع محافظات اليمن.',
+        },
+        'equestrian-apparel': {
+          title: 'ملابس الفروسية والفرسان | Sovereign Saddle — صنعاء واليمن',
+          desc: 'جاكيتات عروض فروسية، بناطيل ركوب، وتجهيزات متقنة للفرسان في صنعاء.',
+        },
+        'boots-belts': {
+          title: 'أحذية وأحزمة الفروسية | Sovereign Saddle — صنعاء واليمن',
+          desc: 'أحذية فروسية جلدية وأحزمة متقنة بتصاميم كلاسيكية وعملية للفرسان.',
+        },
+        'horse-care': {
+          title: 'العناية بالخيل | Sovereign Saddle — صنعاء واليمن',
+          desc: 'مستلزمات العناية بالخيل وتنظيف وتلميع المعدات لدى Sovereign Saddle.',
+        },
+        'special-packages': {
+          title: 'الباكجات والعروض الخاصة | Sovereign Saddle — صنعاء واليمن',
+          desc: 'باكجات متكاملة للفرسان والخيل بمقاسات مخصصة وعروض مميزة.',
+        },
+      };
+      if (catLabels[slugPart]) {
+        title = catLabels[slugPart].title;
+        desc = catLabels[slugPart].desc;
+      } else if (slugPart) {
+        title = `${slugPart} | Sovereign Saddle`;
+      }
+    } else if (pathname.startsWith('/product/')) {
+      title = 'تفاصيل المنتج | Sovereign Saddle — مستلزمات الفروسية';
+      desc = 'تعرف على مواصفات القطعة، الألوان، المقاسات، وخيارات الحجز والتوصيل من Sovereign Saddle.';
+    } else if (pathname.startsWith('/custom-order')) {
+      title = 'الطلب الخاص والاستيراد العالمي | Sovereign Saddle';
+      desc = 'اطلب أي قطعة أو معدة فروسية من المتاجر العالمية مباشرة عبر خدمة الطلب الخاص من Sovereign Saddle.';
+    } else if (pathname.startsWith('/track')) {
+      title = 'تتبع حالة الطلب | Sovereign Saddle';
+      desc = 'تابع حالة طلبك أو طلبك الخاص لحظياً برقم الطلب ورقم الجوال في Sovereign Saddle.';
+    } else if (pathname.startsWith('/policy')) {
+      title = 'السياسات وشروط الحجز والاستيراد | Sovereign Saddle';
+      desc = 'اطلع على شروط الحجز، نظام العربون 50%، التوصيل، وسياسة الاستيراد لدى Sovereign Saddle.';
+    }
+
+    document.title = title;
+
+    const setMeta = (selector: string, attr: 'name' | 'property', key: string, val: string) => {
+      let el = document.querySelector(selector) as HTMLMetaElement | null;
+      if (!el) {
+        el = document.createElement('meta');
+        el.setAttribute(attr, key);
+        document.head.appendChild(el);
+      }
+      el.setAttribute('content', val);
+    };
+
+    setMeta('meta[name="description"]', 'name', 'description', desc);
+    setMeta('meta[property="og:title"]', 'property', 'og:title', title);
+    setMeta('meta[property="og:description"]', 'property', 'og:description', desc);
+    setMeta('meta[property="og:url"]', 'property', 'og:url', canonicalUrl);
+
+    let canonicalEl = document.querySelector('link[rel="canonical"]') as HTMLLinkElement | null;
+    if (!canonicalEl) {
+      canonicalEl = document.createElement('link');
+      canonicalEl.setAttribute('rel', 'canonical');
+      document.head.appendChild(canonicalEl);
+    }
+    canonicalEl.setAttribute('href', canonicalUrl);
+  }, [location.pathname]);
+
+  return null;
+}
+
 function AppShell() {
   const { loading, settings } = useStore();
   const location = useLocation();
@@ -57,7 +150,8 @@ function AppShell() {
   return (
     <div className="min-h-screen flex flex-col bg-white dark:bg-[#12100E] text-[#111111] dark:text-[#F2ECE4] max-md:max-w-full max-md:overflow-x-hidden">
       <ScrollToTop />
-      {!isAdmin && <Header />}
+      {!isAdmin && <RouteSeoManager />
+      <Header />}
 
       <main className="flex-1">
         <Suspense fallback={<RouteFallback />}>
