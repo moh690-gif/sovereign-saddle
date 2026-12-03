@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { Heart, Star, Plus, Minus, ZoomIn, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Heart, Star, Plus, Minus, ZoomIn, ChevronLeft, ChevronRight, ChevronDown } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import type { Product, ProductColor, Review } from '../types';
 import { SignatureDivider } from '../components/BrandElements';
@@ -264,41 +264,37 @@ export function ProductPage() {
             </button>
           </div>
 
-          {/* Price, Discount & In-Product Currency Switcher */}
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-3">
-              <span className="text-xl md:text-2xl font-semibold">{formatPrice(unitPriceYer)}</span>
-              {hasDiscount && (
-                <>
-                  <span className="text-sm text-[#8B8379] line-through">{formatPrice(product.price_yer)}</span>
-                  <span className="bg-[#8B1E24] px-2 py-0.5 text-[11px] font-medium text-white">
-                    -{discountPct}%
-                  </span>
-                </>
-              )}
-            </div>
+          {/* Price & Discount */}
+          <div className="mt-4 flex flex-wrap items-center gap-3">
+            <span className="text-xl md:text-2xl font-semibold">{formatPrice(unitPriceYer)}</span>
+            {hasDiscount && (
+              <>
+                <span className="text-sm text-[#8B8379] line-through">{formatPrice(product.price_yer)}</span>
+                <span className="bg-[#8B1E24] px-2 py-0.5 text-[11px] font-medium text-white">
+                  -{discountPct}%
+                </span>
+              </>
+            )}
+          </div>
 
-            <div className="inline-flex items-center rounded-xl border border-[#E6E1D8] dark:border-[#2E261F] bg-[#F8F7F4] dark:bg-[#1E1915] p-0.5">
-              {(
-                [
-                  { code: 'YER', ar: 'يمني', en: 'YER' },
-                  { code: 'SAR', ar: 'سعودي', en: 'SAR' },
-                  { code: 'USD', ar: 'دولار', en: 'USD' },
-                ] as const
-              ).map((c) => (
-                <button
-                  key={c.code}
-                  type="button"
-                  onClick={() => setCurrency(c.code)}
-                  className={`px-2.5 py-1 rounded-lg text-[11px] font-medium transition-colors ${
-                    currency === c.code
-                      ? 'bg-[#111111] text-white dark:bg-[#F2ECE4] dark:text-[#12100E]'
-                      : 'text-[#5C554E] dark:text-[#A89E93] hover:text-[#111111] dark:hover:text-white'
-                  }`}
-                >
-                  {lang === 'ar' ? c.ar : c.en}
-                </button>
-              ))}
+          {/* Synced Official Currency Selector (Dropdown with Arrow below Price) */}
+          <div className="mt-2.5">
+            <div className="relative inline-flex items-center">
+              <select
+                value={currency}
+                onChange={(e) => setCurrency(e.target.value as 'YER' | 'SAR' | 'USD')}
+                aria-label={t('تغيير العملة', 'Select Currency')}
+                className="appearance-none rounded-xl border border-[#E6E1D8] dark:border-[#2E261F] bg-[#F8F7F4] dark:bg-[#1E1915] ps-3 pe-8 py-1.5 text-[12px] font-medium text-[#111111] dark:text-[#F2ECE4] outline-none focus:border-[#7C4728] cursor-pointer"
+              >
+                <option value="YER">{t('ريال يمني (YER)', 'Yemeni Rial (YER)')}</option>
+                <option value="SAR">{t('ريال سعودي (SAR)', 'Saudi Riyal (SAR)')}</option>
+                <option value="USD">{t('دولار أمريكي (USD)', 'US Dollar (USD)')}</option>
+              </select>
+              <ChevronDown
+                size={14}
+                strokeWidth={1.5}
+                className="pointer-events-none absolute end-2.5 text-[#7C4728] dark:text-[#C59B6D]"
+              />
             </div>
           </div>
 

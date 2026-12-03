@@ -62,6 +62,12 @@ export function AdminPage() {
 
   const [tab, setTab] = useState<AdminTab>('overview');
   const [toast, setToast] = useState('');
+  const [cancelConfirmTarget, setCancelConfirmTarget] = useState<{
+    orderId: number;
+    orderNumber: string;
+    isCustom: boolean;
+  } | null>(null);
+  const [resetSalesConfirmOpen, setResetSalesConfirmOpen] = useState(false);
 
   // Dashboard Data
   const [stats, setStats] = useState({
@@ -249,10 +255,29 @@ export function AdminPage() {
       });
   }, []);
 
-  // Live presence heartbeat every 10s + immediate cleanup when closing tab/browser
+  // 10-Minute Inactivity Auto-Lock + Live Heartbeat every 45s
   useEffect(() => {
     if (!authenticated) return;
+    const IDLE_LIMIT_MS = 10 * 60 * 1000; // 10 minutes
+    let lastActivityAt = Date.now();
+
+    const bumpActivity = () => {
+      lastActivityAt = Date.now();
+    };
+
+    const activityEvents = ['mousemove', 'mousedown', 'keydown', 'touchstart', 'scroll'];
+    activityEvents.forEach((ev) => window.addEventListener(ev, bumpActivity, { passive: true }));
+
     const sendHeartbeat = async () => {
+      // Lock admin automatically if no movement/activity for 10 minutes
+      if (Date.now() - lastActivityAt >= IDLE_LIMIT_MS) {
+        await fetch('/api/admin/logout', { method: 'POST', credentials: 'include' }).catch(() => {});
+        setAuthenticated(false);
+        setPasswordInput('');
+        setLoginError(t('تم قفل لوحة التحكم تلقائياً لعدم وجود حركة لمدة 10 دقائق.', 'Admin locked due to 10 minutes of inactivity.'));
+        return;
+      }
+
       try {
         const res = await fetch('/api/admin/heartbeat', {
           method: 'POST',
@@ -276,7 +301,7 @@ export function AdminPage() {
       }
     };
 
-    const timer = setInterval(sendHeartbeat, 10000);
+    const timer = setInterval(sendHeartbeat, 45000);
 
     const handleTabClose = () => {
       try {
@@ -290,6 +315,7 @@ export function AdminPage() {
 
     return () => {
       clearInterval(timer);
+      activityEvents.forEach((ev) => window.removeEventListener(ev, bumpActivity));
       window.removeEventListener('pagehide', handleTabClose);
       window.removeEventListener('beforeunload', handleTabClose);
     };
@@ -502,7 +528,7 @@ export function AdminPage() {
     }
   };
 
-  const updateOrderStatus = async (orderId: number, status: string, isCustom = false) => {
+  const executeOrderStatusUpdate = async (orderId: number, status: string, isCustom = false) => {
     const endpoint = isCustom
       ? `/api/admin/custom-orders/${orderId}/status`
       : `/api/admin/orders/${orderId}/status`;
@@ -516,6 +542,23 @@ export function AdminPage() {
       showToast(
         t('تم تحديث حالة الطلب وإرسال إشعار فوري للعميل.', 'Order status updated & customer notified live.')
       );
+    }
+  };
+
+  const updateOrderStatus = async (orderId: number, status: string, isCustom = false, orderNumber = '') => {
+    if (status === 'cancelled') {
+      setCancelConfirmTarget({ orderId, orderNumber, isCustom });
+      return;
+    }
+    await executeOrderStatusUpdate(orderId, status, isCustom);
+  };
+
+  const handleResetSales = async () => {
+    const res = await adminFetch('/api/admin/sales/reset', { method: 'POST' });
+    if (res.ok) {
+      setResetSalesConfirmOpen(false);
+      await loadDashboard();
+      showToast(t('تمت تصفية عداد المبيعات والعربون بنجاح.', 'Sales & deposits counter cleared.'));
     }
   };
 
@@ -646,6 +689,80 @@ export function AdminPage() {
         </div>
       )}
 
+      {/* Confirm Cancel Order Modal */}
+      {cancelConfirmTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4">
+          <div className="w-full max-w-sm rounded-2xl border border-[#E6E1D8] dark:border-[#2E261F] bg-white dark:bg-[#1E1915] p-6 space-y-5 shadow-xl">
+            <div className="space-y-1.5">
+              <h3 className="font-editorial text-xl font-semibold text-[#8B1E24]">
+                {t('تأكيد إلغاء وحذف الطلب', 'Confirm Order Cancellation')}
+              </h3>
+              <p className="text-[13px] text-[#5C554E] dark:text-[#A89E93] leading-relaxed">
+                {t(
+                  `هل أنت متأكد من إلغاء وحذف الطلب ${cancelConfirmTarget.orderNumber}؟ سيتم إشعار العميل بإلغاء الطلب.`,
+                  `Are you sure you want to cancel order ${cancelConfirmTarget.orderNumber}? The customer will be notified.`
+                )}
+              </p>
+            </div>
+            <div className="flex items-center justify-end gap-2.5 pt-2">
+              <button
+                type="button"
+                onClick={() => setCancelConfirmTarget(null)}
+                className="px-4 py-2 rounded-xl border border-[#E6E1D8] dark:border-[#2E261F] text-[12px] font-medium hover:border-[#111111]"
+              >
+                {t('إلغاء', 'Cancel')}
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  const target = cancelConfirmTarget;
+                  setCancelConfirmTarget(null);
+                  await executeOrderStatusUpdate(target.orderId, 'cancelled', target.isCustom);
+                }}
+                className="px-5 py-2 rounded-xl bg-[#8B1E24] text-white text-[12px] font-medium hover:opacity-90"
+              >
+                {t('موافق', 'Confirm')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Confirm Clear/Reset Sales Modal */}
+      {resetSalesConfirmOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4">
+          <div className="w-full max-w-sm rounded-2xl border border-[#E6E1D8] dark:border-[#2E261F] bg-white dark:bg-[#1E1915] p-6 space-y-5 shadow-xl">
+            <div className="space-y-1.5">
+              <h3 className="font-editorial text-xl font-semibold text-[#8B1E24]">
+                {t('تصفية المبيعات والعربون', 'Clear Sales & Deposits')}
+              </h3>
+              <p className="text-[13px] text-[#5C554E] dark:text-[#A89E93] leading-relaxed">
+                {t(
+                  'هل أنت متأكد من تصفية مبالغ المبيعات والعربون في الإحصائيات وجعلها صفر؟',
+                  'Are you sure you want to reset total sales and deposits to zero?'
+                )}
+              </p>
+            </div>
+            <div className="flex items-center justify-end gap-2.5 pt-2">
+              <button
+                type="button"
+                onClick={() => setResetSalesConfirmOpen(false)}
+                className="px-4 py-2 rounded-xl border border-[#E6E1D8] dark:border-[#2E261F] text-[12px] font-medium hover:border-[#111111]"
+              >
+                {t('إلغاء', 'Cancel')}
+              </button>
+              <button
+                type="button"
+                onClick={handleResetSales}
+                className="px-5 py-2 rounded-xl bg-[#8B1E24] text-white text-[12px] font-medium hover:opacity-90"
+              >
+                {t('موافق', 'Confirm')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Admin Top Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#E6E1D8] dark:border-[#2E261F] pb-5 mb-6">
         <div className="flex items-center gap-3">
@@ -715,14 +832,26 @@ export function AdminPage() {
               </p>
               <p className="font-editorial text-3xl font-semibold mt-2 text-[#15803D]">{stats.archivedOrders || 0}</p>
             </div>
-            <div className="border border-[#E6E1D8] dark:border-[#2E261F] bg-[#F8F7F4] dark:bg-[#1E1915] p-5">
-              <p className="text-[11px] uppercase tracking-wider text-[#7C4728] dark:text-[#C59B6D]">
-                {t('المبيعات / العربون', 'Sales / Deposits')}
-              </p>
-              <p className="text-[14px] font-semibold mt-2">{formatPrice(stats.totalSalesYer, 'YER')}</p>
-              <p className="text-[11px] text-[#7C4728] dark:text-[#C59B6D] mt-1">
-                {t('عربون:', 'Deposits:')} {formatPrice(stats.totalDepositReceivedYer, 'YER')}
-              </p>
+            <div className="border border-[#E6E1D8] dark:border-[#2E261F] bg-[#F8F7F4] dark:bg-[#1E1915] p-5 flex flex-col justify-between">
+              <div>
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-[11px] uppercase tracking-wider text-[#7C4728] dark:text-[#C59B6D]">
+                    {t('المبيعات / العربون', 'Sales / Deposits')}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setResetSalesConfirmOpen(true)}
+                    className="px-2 py-0.5 rounded-lg border border-[#8B1E24]/50 text-[#8B1E24] text-[10px] font-medium hover:bg-[#8B1E24] hover:text-white transition-colors"
+                    title={t('تصفية المبالغ والبدء من الصفر', 'Clear sales & deposits counter')}
+                  >
+                    {t('تصفية', 'Clear')}
+                  </button>
+                </div>
+                <p className="text-[14px] font-semibold mt-2">{formatPrice(stats.totalSalesYer, 'YER')}</p>
+                <p className="text-[11px] text-[#7C4728] dark:text-[#C59B6D] mt-1">
+                  {t('عربون:', 'Deposits:')} {formatPrice(stats.totalDepositReceivedYer, 'YER')}
+                </p>
+              </div>
             </div>
             <div className="border border-[#7C4728] dark:border-[#C59B6D] bg-[#F8F7F4] dark:bg-[#1E1915] p-5 col-span-2 lg:col-span-1">
               <p className="text-[11px] uppercase tracking-wider text-[#7C4728] dark:text-[#C59B6D]">
@@ -2215,7 +2344,7 @@ export function AdminPage() {
 
                     <select
                       value={o.status}
-                      onChange={(e) => updateOrderStatus(o.id, e.target.value, false)}
+                      onChange={(e) => updateOrderStatus(o.id, e.target.value, false, o.order_number)}
                       className="border border-[#7C4728] bg-white dark:bg-[#12100E] px-3 py-1.5 text-[12px]"
                     >
                       <option value="pending_payment">{t('بانتظار دفع العربون', 'Awaiting Deposit Payment')}</option>
@@ -2315,7 +2444,7 @@ export function AdminPage() {
 
                     <select
                       value={c.status}
-                      onChange={(e) => updateOrderStatus(c.id, e.target.value, true)}
+                      onChange={(e) => updateOrderStatus(c.id, e.target.value, true, c.order_number)}
                       className="border border-[#7C4728] bg-white dark:bg-[#12100E] px-3 py-1.5 text-[12px]"
                     >
                       <option value="pending_payment">{t('بانتظار دفع العربون', 'Awaiting Deposit Payment')}</option>
