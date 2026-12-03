@@ -1951,6 +1951,82 @@ app.use('/api', (err, _req, res, _next) => {
   res.status(500).json({ error: 'INTERNAL_SERVER_ERROR' });
 });
 
+
+function escapeHtmlAttr(str) {
+  return String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+async function renderHtmlWithRouteSeo(req, rawHtml) {
+  const siteUrl = await getEffectiveSiteUrl(req);
+  const reqPath = req.path || '/';
+  const canonicalUrl = `${siteUrl}${reqPath === '/' ? '/' : reqPath}`;
+
+  let title = 'Sovereign Saddle | متجر أدوات ومستلزمات الفروسية والخيل في صنعاء واليمن';
+  let description =
+    'متجر Sovereign Saddle لأفخم أدوات الفروسية، سروج الخيل، الخوذ المعتمدة، ملابس الفرسان، واللجام في صنعاء. توصيل لجميع أحياء صنعاء ومحافظات اليمن.';
+  let imageUrl = `${siteUrl}/images/hero-1.webp`;
+
+  if (reqPath.startsWith('/shop')) {
+    title = 'المتجر الكامل | Sovereign Saddle — مستلزمات الفروسية في صنعاء واليمن';
+    description = 'تصفح جميع منتجات ومعدات الفروسية والخيل المتوفرة في Sovereign Saddle مع خيارات الحجز والدفع بعدة عملات.';
+  } else if (reqPath.startsWith('/category/')) {
+    const slug = decodeURIComponent(reqPath.replace('/category/', '').split('/')[0] || '');
+    const cat = await queryOne('SELECT name_ar, name_en, description_ar, image_url FROM categories WHERE slug = ?', [slug]);
+    if (cat) {
+      title = `${cat.name_ar} | ${cat.name_en} — Sovereign Saddle`;
+      description = cat.description_ar || description;
+      if (cat.image_url && cat.image_url.startsWith('/')) {
+        imageUrl = `${siteUrl}${cat.image_url}`;
+      }
+    }
+  } else if (reqPath.startsWith('/product/')) {
+    const slugOrId = decodeURIComponent(reqPath.replace('/product/', '').split('/')[0] || '');
+    const prod = /^\d+$/.test(slugOrId)
+      ? await queryOne('SELECT name_ar, name_en, description_ar, price_yer, images_json FROM products WHERE id = ?', [Number(slugOrId)])
+      : await queryOne('SELECT name_ar, name_en, description_ar, price_yer, images_json FROM products WHERE slug = ?', [slugOrId]);
+    if (prod) {
+      title = `${prod.name_ar} (${Number(prod.price_yer || 0).toLocaleString('en-US')} ر.ي) | Sovereign Saddle`;
+      description = prod.description_ar || description;
+      const imgs = safeJsonParse(prod.images_json, []);
+      if (imgs[0] && imgs[0].startsWith('/')) {
+        imageUrl = `${siteUrl}${imgs[0]}`;
+      }
+    }
+  } else if (reqPath.startsWith('/custom-order')) {
+    title = 'الطلب الخاص والاستيراد العالمي | Sovereign Saddle';
+    description = 'اطلب أي قطعة أو معدة فروسية من المتاجر العالمية مباشرة عبر خدمة الطلب الخاص من Sovereign Saddle.';
+  } else if (reqPath.startsWith('/track')) {
+    title = 'تتبع حالة الطلب | Sovereign Saddle';
+    description = 'تابع حالة طلبك أو طلبك الخاص لحظياً برقم الطلب ورقم الجوال في Sovereign Saddle.';
+  } else if (reqPath.startsWith('/policy')) {
+    title = 'السياسات وشروط الحجز والاستيراد | Sovereign Saddle';
+    description = 'اطلع على شروط الحجز، نظام العربون 50%، التوصيل، وسياسة الاستيراد لدى Sovereign Saddle.';
+  }
+
+  let out = rawHtml.replace(/<title>[^<]*<\/title>/i, `<title>${escapeHtmlAttr(title)}</title>`);
+  out = out.replace(
+    /<meta\s+name="description"[^>]*>/i,
+    `<meta name="description" content="${escapeHtmlAttr(description)}" />`
+  );
+  if (/<link\s+rel="canonical"[^>]*>/i.test(out)) {
+    out = out.replace(/<link\s+rel="canonical"[^>]*>/i, `<link rel="canonical" href="${escapeHtmlAttr(canonicalUrl)}" />`);
+  } else {
+    out = out.replace('</head>', `  <link rel="canonical" href="${escapeHtmlAttr(canonicalUrl)}" />
+  </head>`);
+  }
+  if (/<meta\s+property="og:image"[^>]*>/i.test(out)) {
+    out = out.replace(/<meta\s+property="og:image"[^>]*>/i, `<meta property="og:image" content="${escapeHtmlAttr(imageUrl)}" />`);
+  } else {
+    out = out.replace('</head>', `  <meta property="og:image" content="${escapeHtmlAttr(imageUrl)}" />
+  </head>`);
+  }
+  return out;
+}
+
 // Serve built Vite SPA in standalone Node mode (Vercel uses dist/ + vercel.json)
 if (!process.env.VERCEL && fs.existsSync(DIST_DIR)) {
   app.use(
@@ -1962,10 +2038,16 @@ if (!process.env.VERCEL && fs.existsSync(DIST_DIR)) {
       },
     })
   );
-  app.get('*', (req, res) => {
+  app.get('*', async (req, res) => {
     if (!req.path.startsWith('/api')) {
       res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
-      res.sendFile(path.join(DIST_DIR, 'index.html'));
+      try {
+        const rawHtml = fs.readFileSync(path.join(DIST_DIR, 'index.html'), 'utf8');
+        const rendered = await renderHtmlWithRouteSeo(req, rawHtml);
+        res.type('html').send(rendered);
+      } catch {
+        res.sendFile(path.join(DIST_DIR, 'index.html'));
+      }
     }
   });
 }
