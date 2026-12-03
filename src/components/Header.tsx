@@ -176,12 +176,12 @@ export function Header() {
         </div>
 
         {/* Desktop Header: True Multi-Page Navigation */}
-        <div className="hidden md:flex items-center justify-between gap-4 max-w-7xl mx-auto px-6 h-20">
+        <div className="hidden md:flex items-center justify-between gap-3 max-w-7xl mx-auto px-6 lg:px-8 h-20">
           <Link to="/" className="shrink-0">
             <BrandLogo />
           </Link>
 
-          <nav className="flex items-center gap-3 lg:gap-5 text-[12px] tracking-[0.06em] uppercase font-medium text-[#111111] dark:text-[#F2ECE4]">
+          <nav className="flex items-center gap-3 lg:gap-4 text-[12px] tracking-[0.05em] uppercase font-medium text-[#111111] dark:text-[#F2ECE4] min-w-0">
             <Link
               to="/shop"
               className={`hover:text-[#7C4728] dark:hover:text-[#C59B6D] transition-colors whitespace-nowrap ${
@@ -213,16 +213,36 @@ export function Header() {
             >
               {t('طلب خاص', 'Custom Order')}
             </Link>
-            <Link to="/track" className="hover:text-[#7C4728] dark:hover:text-[#C59B6D] transition-colors whitespace-nowrap">
+            <Link
+              to="/track"
+              className={`hover:text-[#7C4728] dark:hover:text-[#C59B6D] transition-colors whitespace-nowrap ${
+                location.pathname === '/track' ? 'text-[#7C4728] dark:text-[#C59B6D]' : ''
+              }`}
+            >
               {t('تتبع الطلب', 'Track')}
             </Link>
-            <Link to="/policy" className="hover:text-[#7C4728] dark:hover:text-[#C59B6D] transition-colors whitespace-nowrap">
+            {user && (
+              <Link
+                to="/orders"
+                className={`hover:text-[#7C4728] dark:hover:text-[#C59B6D] transition-colors whitespace-nowrap ${
+                  location.pathname === '/orders' ? 'text-[#7C4728] dark:text-[#C59B6D]' : ''
+                }`}
+              >
+                {t('طلباتي', 'My Orders')}
+              </Link>
+            )}
+            <Link
+              to="/policy"
+              className={`hover:text-[#7C4728] dark:hover:text-[#C59B6D] transition-colors whitespace-nowrap ${
+                location.pathname === '/policy' ? 'text-[#7C4728] dark:text-[#C59B6D]' : ''
+              }`}
+            >
               {t('السياسات', 'Policy')}
             </Link>
           </nav>
 
-          {/* Desktop Utility Controls */}
-          <div className="flex items-center gap-3">
+          {/* Desktop Utility Controls with Safe Edge Spacing */}
+          <div className="flex items-center gap-2 lg:gap-2.5 shrink-0">
             <button
               type="button"
               onClick={() => setSearchOpen(true)}
@@ -287,11 +307,11 @@ export function Header() {
 
             {user ? (
               <Link
-                to="/orders"
+                to="/profile"
                 className="flex items-center gap-1.5 px-2.5 py-1.5 border border-[#E6E1D8] dark:border-[#2E261F] text-[12px] hover:border-[#7C4728] transition-colors"
               >
                 <User size={15} strokeWidth={1.25} />
-                <span className="max-w-[90px] truncate">{user.name.split(' ')[0]}</span>
+                <span className="max-w-[85px] truncate">{user.name.split(' ')[0]}</span>
               </Link>
             ) : (
               <button
