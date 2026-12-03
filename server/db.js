@@ -331,6 +331,14 @@ async function initPostgresSchema() {
     `ALTER TABLE products ADD COLUMN IF NOT EXISTS home_tabs_json TEXT NOT NULL DEFAULT '[]'`,
     `ALTER TABLE products ADD COLUMN IF NOT EXISTS sales_count INTEGER NOT NULL DEFAULT 0`,
     `ALTER TABLE categories ADD COLUMN IF NOT EXISTS image_url TEXT DEFAULT ''`,
+    `CREATE INDEX IF NOT EXISTS idx_orders_status ON orders(status)`,
+    `CREATE INDEX IF NOT EXISTS idx_orders_user_id ON orders(user_id)`,
+    `CREATE INDEX IF NOT EXISTS idx_custom_orders_status ON custom_orders(status)`,
+    `CREATE INDEX IF NOT EXISTS idx_custom_orders_user_id ON custom_orders(user_id)`,
+    `CREATE INDEX IF NOT EXISTS idx_products_category_id ON products(category_id)`,
+    `CREATE INDEX IF NOT EXISTS idx_notifications_user_id ON notifications(user_id)`,
+    `CREATE INDEX IF NOT EXISTS idx_reviews_product_id ON reviews(product_id)`,
+    `CREATE INDEX IF NOT EXISTS idx_admin_sessions_last_active ON admin_sessions(last_active)`,
   ];
 
   await neonSql.transaction(statements.map((s) => neonSql.query(s)));
@@ -565,6 +573,14 @@ async function initSqliteSchema() {
   if (!catCols.includes('image_url')) {
     sdb.exec("ALTER TABLE categories ADD COLUMN image_url TEXT DEFAULT '';");
   }
+  sdb.exec(`
+    CREATE INDEX IF NOT EXISTS idx_orders_status ON orders(status);
+    CREATE INDEX IF NOT EXISTS idx_orders_user_id ON orders(user_id);
+    CREATE INDEX IF NOT EXISTS idx_custom_orders_status ON custom_orders(status);
+    CREATE INDEX IF NOT EXISTS idx_products_category_id ON products(category_id);
+    CREATE INDEX IF NOT EXISTS idx_notifications_user_id ON notifications(user_id);
+    CREATE INDEX IF NOT EXISTS idx_admin_sessions_last_active ON admin_sessions(last_active);
+  `);
 }
 
 export async function getNextOrderNumber() {

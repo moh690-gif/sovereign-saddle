@@ -203,8 +203,14 @@ function cookieOptions(req, maxAgeMs) {
   };
 }
 
+function extractBearer(req, headerName = 'authorization') {
+  const raw = String(req.headers[headerName] || '');
+  if (raw.startsWith('Bearer ')) return raw.slice(7).trim();
+  return '';
+}
+
 async function getAuthUser(req) {
-  const token = req.cookies?.ss_user_token;
+  const token = req.cookies?.ss_user_token || extractBearer(req, 'authorization');
   const parsed = verifyWithSecret(token, USER_SESSION_SECRET);
   if (!parsed?.userId || parsed?.scope !== 'customer') return null;
   const user = await queryOne('SELECT id, name, email, phone, avatar_url, created_at FROM users WHERE id = ?', [
@@ -220,7 +226,11 @@ const requireUser = ah(async (req, res, next) => {
   next();
 });
 
+let lastPruneAt = 0;
 async function pruneStaleAdminSessions() {
+  const now = Date.now();
+  if (now - lastPruneAt < 20000) return; // throttle prune to once every 20s under high load
+  lastPruneAt = now;
   if (process.env.DATABASE_URL || process.env.POSTGRES_URL) {
     await execute("DELETE FROM admin_sessions WHERE last_active < NOW() - INTERVAL '10 minutes'");
   } else {
@@ -230,7 +240,7 @@ async function pruneStaleAdminSessions() {
 
 async function getActiveAdminSession(req) {
   await pruneStaleAdminSessions();
-  const token = req.cookies?.ss_admin_token;
+  const token = req.cookies?.ss_admin_token || extractBearer(req, 'x-admin-token') || extractBearer(req, 'authorization');
   const parsed = verifyWithSecret(token, ADMIN_SESSION_SECRET);
   if (!parsed?.isAdmin || !parsed?.sessionId || parsed?.scope !== 'admin') {
     return { status: 'unauthenticated', session: null };
@@ -518,6 +528,11 @@ app.get(
       cart = cartRow ? safeJsonParse(cartRow.items_json, []) : [];
     }
 
+    if (!user) {
+      res.setHeader('Cache-Control', 'public, s-maxage=15, stale-while-revalidate=45');
+    } else {
+      res.setHeader('Cache-Control', 'private, no-cache');
+    }
     res.json({ settings, categories, slides, products, cities, banks, user, wishlist, notifications, cart });
   })
 );
@@ -646,7 +661,7 @@ app.post(
       queryAll('SELECT product_id FROM wishlist WHERE user_id = ?', [userId]),
       queryAll('SELECT * FROM notifications WHERE user_id = ? ORDER BY id DESC', [userId]),
     ]);
-    res.json({ user, wishlist: wishRows.map((r) => r.product_id), notifications, cart });
+    res.json({ user, wishlist: wishRows.map((r) => r.product_id), notifications, cart, token });
   })
 );
 
@@ -694,7 +709,7 @@ app.post(
       queryAll('SELECT product_id FROM wishlist WHERE user_id = ?', [user.id]),
       queryAll('SELECT * FROM notifications WHERE user_id = ? ORDER BY id DESC', [user.id]),
     ]);
-    res.json({ user, wishlist: wishRows.map((r) => r.product_id), notifications, cart });
+    res.json({ user, wishlist: wishRows.map((r) => r.product_id), notifications, cart, token });
   })
 );
 
@@ -782,7 +797,7 @@ app.post(
       queryAll('SELECT product_id FROM wishlist WHERE user_id = ?', [user.id]),
       queryAll('SELECT * FROM notifications WHERE user_id = ? ORDER BY id DESC', [user.id]),
     ]);
-    res.json({ user, wishlist: wishRows.map((r) => r.product_id), notifications, cart });
+    res.json({ user, wishlist: wishRows.map((r) => r.product_id), notifications, cart, token });
   })
 );
 
@@ -1210,7 +1225,7 @@ app.post(
 
     const token = signWithSecret({ isAdmin: true, sessionId, scope: 'admin' }, ADMIN_SESSION_SECRET);
     res.cookie('ss_admin_token', token, cookieOptions(req, 7 * 24 * 3600 * 1000));
-    res.json({ authenticated: true, sessionId, adminName: sessionLabel });
+    res.json({ authenticated: true, sessionId, adminName: sessionLabel, token });
   })
 );
 
@@ -1280,11 +1295,70 @@ app.post(
   })
 );
 
+// --- Ultra-Fast Live Orders & Sessions Endpoint (Lightweight for 3s Live Sync) ---
+app.get(
+  '/api/admin/live-orders',
+  requireAdmin,
+  ah(async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+    const [rawOrders, customOrders, sessions, settings] = await Promise.all([
+      queryAll('SELECT * FROM orders ORDER BY id DESC'),
+      queryAll('SELECT * FROM custom_orders ORDER BY id DESC'),
+      queryAll('SELECT * FROM admin_sessions ORDER BY last_active DESC'),
+      getAdminSettings(),
+    ]);
+
+    const orders = rawOrders.map((o) => ({ ...o, items: safeJsonParse(o.items_json, []) }));
+    const activeOrdersList = orders.filter((o) => o.status !== 'completed');
+    const activeCustomOrdersList = customOrders.filter((c) => c.status !== 'completed');
+    const archivedOrders =
+      orders.filter((o) => o.status === 'completed').length +
+      customOrders.filter((c) => c.status === 'completed').length;
+    const totalOrders = activeOrdersList.length + activeCustomOrdersList.length;
+    const pendingOrders =
+      activeOrdersList.filter((o) => o.status === 'pending_payment').length +
+      activeCustomOrdersList.filter((c) => c.status === 'pending_payment').length;
+    const confirmedOrders =
+      activeOrdersList.filter((o) => ['confirmed_deposit', 'shipped', 'out_for_delivery'].includes(o.status)).length +
+      activeCustomOrdersList.filter((c) => ['confirmed_deposit', 'shipped', 'out_for_delivery'].includes(c.status)).length;
+
+    const resetCutoff = settings.sales_reset_at ? new Date(settings.sales_reset_at).getTime() : 0;
+    const isAfterReset = (o) => {
+      if (!resetCutoff || Number.isNaN(resetCutoff)) return true;
+      const t = new Date(o.created_at).getTime();
+      return Number.isNaN(t) ? true : t >= resetCutoff;
+    };
+
+    const totalSalesYer = orders
+      .filter((o) => o.status !== 'cancelled' && isAfterReset(o))
+      .reduce((acc, o) => acc + (Number(o.total_yer) || 0), 0);
+    const totalDepositReceivedYer = orders
+      .filter((o) => ['confirmed_deposit', 'shipped', 'out_for_delivery', 'completed'].includes(o.status) && isAfterReset(o))
+      .reduce((acc, o) => acc + (Number(o.deposit_yer) || 0), 0);
+
+    res.json({
+      stats: {
+        totalOrders,
+        archivedOrders,
+        pendingOrders,
+        confirmedOrders,
+        totalSalesYer,
+        totalDepositReceivedYer,
+        activeAdmins: sessions.length,
+      },
+      sessions,
+      orders,
+      customOrders,
+    });
+  })
+);
+
 // --- Admin Overview & Full Data ---
 app.get(
   '/api/admin/dashboard',
   requireAdmin,
   ah(async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
     const [
       rawOrders,
       customOrders,
@@ -1709,9 +1783,7 @@ app.patch(
     const order = await queryOne('SELECT * FROM orders WHERE id = ?', [id]);
     if (!order) return res.status(404).json({ error: 'NOT_FOUND' });
 
-    await execute('UPDATE orders SET status = ? WHERE id = ?', [status, id]);
     const notifText = getStatusNotificationMessages(status, order.order_number, false);
-
     await pushNotification(order.user_id, {
       order_number: order.order_number,
       title_ar: `${STATUS_LABELS[status].ar} — ${order.order_number}`,
@@ -1720,6 +1792,12 @@ app.patch(
       message_en: notifText.en,
     });
 
+    if (status === 'cancelled') {
+      await execute('DELETE FROM orders WHERE id = ?', [id]);
+      return res.json({ deleted: true, id });
+    }
+
+    await execute('UPDATE orders SET status = ? WHERE id = ?', [status, id]);
     const updated = await queryOne('SELECT * FROM orders WHERE id = ?', [id]);
     res.json({ order: { ...updated, items: safeJsonParse(updated.items_json, []) } });
   })
@@ -1736,14 +1814,7 @@ app.patch(
     const order = await queryOne('SELECT * FROM custom_orders WHERE id = ?', [id]);
     if (!order) return res.status(404).json({ error: 'NOT_FOUND' });
 
-    await execute('UPDATE custom_orders SET status = ?, estimated_total_yer = ? WHERE id = ?', [
-      status,
-      estimated_total_yer !== undefined ? Number(estimated_total_yer) : order.estimated_total_yer,
-      id,
-    ]);
-
     const notifText = getStatusNotificationMessages(status, order.order_number, true);
-
     await pushNotification(order.user_id, {
       order_number: order.order_number,
       title_ar: `${STATUS_LABELS[status].ar} — ${order.order_number}`,
@@ -1751,6 +1822,17 @@ app.patch(
       message_ar: notifText.ar,
       message_en: notifText.en,
     });
+
+    if (status === 'cancelled') {
+      await execute('DELETE FROM custom_orders WHERE id = ?', [id]);
+      return res.json({ deleted: true, id });
+    }
+
+    await execute('UPDATE custom_orders SET status = ?, estimated_total_yer = ? WHERE id = ?', [
+      status,
+      estimated_total_yer !== undefined ? Number(estimated_total_yer) : order.estimated_total_yer,
+      id,
+    ]);
 
     res.json({ customOrder: await queryOne('SELECT * FROM custom_orders WHERE id = ?', [id]) });
   })
