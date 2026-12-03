@@ -34,7 +34,6 @@ export function Header() {
     user,
     logout,
     openAuthModal,
-    wishlist,
     notifications,
     unreadCount,
     markNotificationRead,
@@ -506,3 +505,210 @@ export function Header() {
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               onClick={() => setDrawerOpen(false)}
+              className="fixed inset-0 bg-black/40"
+            />
+            <motion.aside
+              initial={{ x: lang === 'ar' ? '100%' : '-100%' }}
+              animate={{ x: 0 }}
+              exit={{ x: lang === 'ar' ? '100%' : '-100%' }}
+              transition={{ type: 'tween', duration: 0.25 }}
+              className="relative z-10 flex h-full w-[84vw] max-w-xs flex-col bg-white dark:bg-[#12100E] border-e border-[#E6E1D8] dark:border-[#2E261F] max-md:rounded-e-2xl overflow-hidden"
+            >
+              <div className="flex items-center justify-between px-4 py-4 border-b border-[#E6E1D8] dark:border-[#2E261F]">
+                <SignatureBars height={16} className="text-[#111111] dark:text-[#F2ECE4]" />
+                <button
+                  type="button"
+                  onClick={() => setDrawerOpen(false)}
+                  className="p-1 text-[#111111] dark:text-[#F2ECE4]"
+                >
+                  <X size={20} strokeWidth={1.25} />
+                </button>
+              </div>
+
+              <div className="flex-1 overflow-y-auto px-4 py-5 space-y-6">
+                <div className="pb-4 border-b border-[#E6E1D8] dark:border-[#2E261F]">
+                  {user ? (
+                    <div className="flex items-center justify-between">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDrawerOpen(false);
+                          navigate('/profile');
+                        }}
+                        className="min-w-0 flex-1 text-start"
+                      >
+                        <p className="text-[13px] font-semibold truncate">{user.name}</p>
+                        <p className="text-[11px] text-[#6D655D] dark:text-[#A89E93] truncate">
+                          {user.email || user.phone}
+                        </p>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={logout}
+                        className="p-2 border border-[#E6E1D8] dark:border-[#2E261F] text-[#8B1E24] shrink-0"
+                        title={t('تسجيل الخروج', 'Sign Out')}
+                      >
+                        <LogOut size={15} strokeWidth={1.25} />
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDrawerOpen(false);
+                        openAuthModal(() => navigate('/profile'));
+                      }}
+                      className="w-full py-2.5 max-md:rounded-xl bg-[#111111] dark:bg-[#F2ECE4] text-white dark:text-[#12100E] text-[12px] uppercase tracking-wider font-medium"
+                    >
+                      {t('تسجيل الدخول / إنشاء حساب', 'Sign In / Create Account')}
+                    </button>
+                  )}
+                </div>
+
+                {/* Standalone Routes for Shop & All Active Categories */}
+                <div className="space-y-2">
+                  <p className="text-[10px] uppercase tracking-[0.2em] text-[#7C4728] dark:text-[#C59B6D]">
+                    {t('الأقسام والمتجر', 'Shop & Collections')}
+                  </p>
+                  <div className="flex flex-col divide-y divide-[#E6E1D8] dark:divide-[#2E261F]">
+                    <Link
+                      to="/shop"
+                      className="py-3 text-start text-[14px] font-medium hover:text-[#7C4728] dark:hover:text-[#C59B6D]"
+                    >
+                      {t('جميع المنتجات', 'All Products')}
+                    </Link>
+                    {categories.map((cat) => (
+                      <Link
+                        key={cat.id}
+                        to={`/shop?category=${cat.slug}`}
+                        className="py-2.5 text-start text-[14px] flex items-center gap-2.5 hover:text-[#7C4728] dark:hover:text-[#C59B6D]"
+                      >
+                        {cat.image_url && (
+                          <img
+                            src={cat.image_url}
+                            alt=""
+                            className="h-7 w-7 rounded-full object-cover border border-[#E6E1D8] dark:border-[#2E261F] shrink-0"
+                          />
+                        )}
+                        <span>{lang === 'ar' ? cat.name_ar : cat.name_en}</span>
+                      </Link>
+                    ))}
+                    <Link
+                      to="/custom-order"
+                      className={`py-3 text-start text-[14px] hover:text-[#7C4728] dark:hover:text-[#C59B6D] ${
+                        location.pathname === '/custom-order' ? 'text-[#7C4728] dark:text-[#C59B6D] font-medium' : ''
+                      }`}
+                    >
+                      {t('الطلب الخاص من المواقع العالمية', 'Global Custom Order')}
+                    </Link>
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <p className="text-[10px] uppercase tracking-[0.2em] text-[#7C4728] dark:text-[#C59B6D]">
+                    {t('الخدمات والحساب', 'Services')}
+                  </p>
+                  <div className="flex flex-col divide-y divide-[#E6E1D8] dark:divide-[#2E261F] text-[13px]">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDrawerOpen(false);
+                        handleProfileClick();
+                      }}
+                      className="py-3 text-start"
+                    >
+                      {t('حسابي الشخصي', 'My Profile')}
+                    </button>
+                    <Link to="/saved" className="py-3 flex items-center justify-between">
+                      <span>{t('المحفوظات', 'Saved Items')}</span>
+                    </Link>
+                    <Link to="/orders" className="py-3">
+                      {t('طلباتي', 'My Orders')}
+                    </Link>
+                    <Link to="/track" className="py-3">
+                      {t('تتبع الطلب', 'Track Order')}
+                    </Link>
+                    <Link to="/policy" className="py-3">
+                      {t('سياسة الاستيراد والشروط', 'Import Policy & Terms')}
+                    </Link>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-3 gap-2 pt-2">
+                  <button
+                    type="button"
+                    onClick={toggleLang}
+                    className="py-2.5 border border-[#E6E1D8] dark:border-[#2E261F] text-[12px] font-medium"
+                  >
+                    {lang === 'ar' ? 'English' : 'العربية'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={toggleCurrency}
+                    className="py-2.5 border border-[#E6E1D8] dark:border-[#2E261F] text-[12px] font-medium"
+                  >
+                    {currency}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={toggleTheme}
+                    className="py-2.5 border border-[#E6E1D8] dark:border-[#2E261F] flex items-center justify-center gap-1 text-[12px]"
+                  >
+                    {theme === 'light' ? <Moon size={14} strokeWidth={1.25} /> : <Sun size={14} strokeWidth={1.25} />}
+                    <span>{theme === 'light' ? t('داكن', 'Dark') : t('فاتح', 'Light')}</span>
+                  </button>
+                </div>
+              </div>
+            </motion.aside>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* Bottom Mobile Thumb-Bar */}
+      <nav className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 dark:bg-[#12100E]/95 backdrop-blur-md border-t border-[#E6E1D8] dark:border-[#2E261F] grid grid-cols-4 h-14">
+        <Link
+          to="/"
+          className="flex flex-col items-center justify-center gap-0.5 text-[10px] text-[#111111] dark:text-[#F2ECE4]"
+        >
+          <Home size={18} strokeWidth={1.25} />
+          <span>{t('الرئيسية', 'Home')}</span>
+        </Link>
+
+        <Link
+          to="/shop"
+          className="flex flex-col items-center justify-center gap-0.5 text-[10px] text-[#111111] dark:text-[#F2ECE4]"
+        >
+          <LayoutGrid size={18} strokeWidth={1.25} />
+          <span>{t('المتجر', 'Shop')}</span>
+        </Link>
+
+        <Link
+          to="/saved"
+          className="relative flex flex-col items-center justify-center gap-0.5 text-[10px] text-[#111111] dark:text-[#F2ECE4]"
+        >
+          <Heart size={18} strokeWidth={1.25} />
+          <span>{t('المحفوظات', 'Saved')}</span>
+        </Link>
+
+        {user ? (
+          <Link
+            to="/orders"
+            className="flex flex-col items-center justify-center gap-0.5 text-[10px] text-[#111111] dark:text-[#F2ECE4]"
+          >
+            <Package size={18} strokeWidth={1.25} />
+            <span>{t('طلباتي', 'Orders')}</span>
+          </Link>
+        ) : (
+          <button
+            type="button"
+            onClick={() => openAuthModal()}
+            className="flex flex-col items-center justify-center gap-0.5 text-[10px] text-[#111111] dark:text-[#F2ECE4]"
+          >
+            <User size={18} strokeWidth={1.25} />
+            <span>{t('حسابي', 'Account')}</span>
+          </button>
+        )}
+      </nav>
+    </>
+  );
+}
