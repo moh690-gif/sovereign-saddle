@@ -220,7 +220,16 @@ const requireUser = ah(async (req, res, next) => {
   next();
 });
 
+async function pruneStaleAdminSessions() {
+  if (process.env.DATABASE_URL || process.env.POSTGRES_URL) {
+    await execute("DELETE FROM admin_sessions WHERE last_active < NOW() - INTERVAL '30 seconds'");
+  } else {
+    await execute("DELETE FROM admin_sessions WHERE datetime(last_active) < datetime('now', '-30 seconds')");
+  }
+}
+
 async function getActiveAdminSession(req) {
+  await pruneStaleAdminSessions();
   const token = req.cookies?.ss_admin_token;
   const parsed = verifyWithSecret(token, ADMIN_SESSION_SECRET);
   if (!parsed?.isAdmin || !parsed?.sessionId || parsed?.scope !== 'admin') {
@@ -284,6 +293,10 @@ const STATUS_LABELS = {
     ar: 'تم الشحن',
     en: 'Shipped',
   },
+  out_for_delivery: {
+    ar: 'جاري التوصيل',
+    en: 'Out for Delivery',
+  },
   completed: {
     ar: 'مكتمل',
     en: 'Completed',
@@ -313,6 +326,11 @@ function getStatusNotificationMessages(status, orderNumber, isCustom = false) {
       return {
         ar: `تم شحن ${label} وهو الآن في الطريق إلى المقر الرئيسي.`,
         en: `${labelEn} has been shipped and is on its way to our headquarters.`,
+      };
+    case 'out_for_delivery':
+      return {
+        ar: `طلبك في الطريق إليك! مندوب التوصيل يتجه حالياً لتسليم ${label}.`,
+        en: `Your order is on the way to you! Our courier is currently delivering ${labelEn}.`,
       };
     case 'completed':
       return {
@@ -1197,7 +1215,16 @@ app.post(
 );
 
 app.post(
-  '/api/admin/logout',
+  '/api/admin/heartbeat',
+  requireAdmin,
+  ah(async (req, res) => {
+    const sessions = await queryAll('SELECT * FROM admin_sessions ORDER BY last_active DESC');
+    res.json({ ok: true, sessions, currentSessionId: req.adminSession.session_id });
+  })
+);
+
+app.post(
+  ['/api/admin/logout', '/api/admin/session/close'],
   ah(async (req, res) => {
     const token = req.cookies?.ss_admin_token;
     const parsed = verifyWithSecret(token, ADMIN_SESSION_SECRET);
@@ -1277,23 +1304,29 @@ app.get(
     const orders = rawOrders.map((o) => ({ ...o, items: safeJsonParse(o.items_json, []) }));
     const products = await parseProducts(rawProducts);
 
-    const totalOrders = orders.length + customOrders.length;
+    const activeOrdersList = orders.filter((o) => o.status !== 'completed');
+    const activeCustomOrdersList = customOrders.filter((c) => c.status !== 'completed');
+    const archivedOrders =
+      orders.filter((o) => o.status === 'completed').length +
+      customOrders.filter((c) => c.status === 'completed').length;
+    const totalOrders = activeOrdersList.length + activeCustomOrdersList.length;
     const pendingOrders =
-      orders.filter((o) => o.status === 'pending_payment').length +
-      customOrders.filter((c) => c.status === 'pending_payment').length;
+      activeOrdersList.filter((o) => o.status === 'pending_payment').length +
+      activeCustomOrdersList.filter((c) => c.status === 'pending_payment').length;
     const confirmedOrders =
-      orders.filter((o) => ['confirmed_deposit', 'shipped', 'completed'].includes(o.status)).length +
-      customOrders.filter((c) => ['confirmed_deposit', 'shipped', 'completed'].includes(c.status)).length;
+      activeOrdersList.filter((o) => ['confirmed_deposit', 'shipped', 'out_for_delivery'].includes(o.status)).length +
+      activeCustomOrdersList.filter((c) => ['confirmed_deposit', 'shipped', 'out_for_delivery'].includes(c.status)).length;
     const totalSalesYer = orders
       .filter((o) => o.status !== 'cancelled')
       .reduce((acc, o) => acc + (Number(o.total_yer) || 0), 0);
     const totalDepositReceivedYer = orders
-      .filter((o) => ['confirmed_deposit', 'shipped', 'completed'].includes(o.status))
+      .filter((o) => ['confirmed_deposit', 'shipped', 'out_for_delivery', 'completed'].includes(o.status))
       .reduce((acc, o) => acc + (Number(o.deposit_yer) || 0), 0);
 
     res.json({
       stats: {
         totalOrders,
+        archivedOrders,
         pendingOrders,
         confirmedOrders,
         totalSalesYer,
