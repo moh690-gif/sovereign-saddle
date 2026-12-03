@@ -101,7 +101,7 @@ export function Header() {
       )}
 
       {/* Main Sticky Header */}
-      <header className="sticky top-0 z-40 bg-white/95 dark:bg-[#12100E]/95 backdrop-blur-md border-b border-[#E6E1D8] dark:border-[#2E261F]">
+      <header className="sticky top-0 z-40 bg-white/95 dark:bg-[#12100E]/95 backdrop-blur-md border-b border-[#E6E1D8] dark:border-[#2E261F] overflow-x-clip">
         {/* Mobile Header: Menu, Logo (Center), Instant Search + Heart + Bell + Bag */}
         <div className="flex md:hidden items-center justify-between px-3 h-16">
           <div className="flex items-center gap-1">
@@ -175,16 +175,16 @@ export function Header() {
           </div>
         </div>
 
-        {/* Desktop Header: True Multi-Page Navigation */}
-        <div className="hidden md:flex items-center justify-between gap-3 max-w-7xl mx-auto px-6 lg:px-8 h-20">
+        {/* Desktop Header: Clean, Non-Overlapping Multi-Page Navigation */}
+        <div className="hidden md:flex items-center justify-between gap-4 max-w-7xl mx-auto px-6 lg:px-8 h-20">
           <Link to="/" className="shrink-0">
             <BrandLogo />
           </Link>
 
-          <nav className="flex items-center gap-3 lg:gap-4 text-[12px] tracking-[0.05em] uppercase font-medium text-[#111111] dark:text-[#F2ECE4] min-w-0">
+          <nav className="flex items-center gap-4 lg:gap-6 text-[12px] tracking-[0.04em] font-medium text-[#111111] dark:text-[#F2ECE4] shrink-0">
             <Link
               to="/shop"
-              className={`hover:text-[#7C4728] dark:hover:text-[#C59B6D] transition-colors whitespace-nowrap ${
+              className={`hover:text-[#7C4728] dark:hover:text-[#C59B6D] transition-colors whitespace-nowrap shrink-0 ${
                 location.pathname === '/shop' || location.pathname === '/products'
                   ? 'text-[#7C4728] dark:text-[#C59B6D]'
                   : ''
@@ -192,48 +192,39 @@ export function Header() {
             >
               {t('المنتجات', 'Shop')}
             </Link>
-            {categories.slice(0, 4).map((cat) => (
-              <Link
-                key={cat.id}
-                to={`/category/${cat.slug}`}
-                className={`hover:text-[#7C4728] dark:hover:text-[#C59B6D] transition-colors whitespace-nowrap ${
-                  location.pathname === `/category/${cat.slug}`
-                    ? 'text-[#7C4728] dark:text-[#C59B6D]'
-                    : ''
-                }`}
-              >
-                {lang === 'ar' ? cat.name_ar : cat.name_en}
-              </Link>
-            ))}
+
             <Link
               to="/custom-order"
-              className={`hover:text-[#7C4728] dark:hover:text-[#C59B6D] transition-colors whitespace-nowrap ${
+              className={`hover:text-[#7C4728] dark:hover:text-[#C59B6D] transition-colors whitespace-nowrap shrink-0 ${
                 location.pathname === '/custom-order' ? 'text-[#7C4728] dark:text-[#C59B6D]' : ''
               }`}
             >
               {t('طلب خاص', 'Custom Order')}
             </Link>
+
             <Link
               to="/track"
-              className={`hover:text-[#7C4728] dark:hover:text-[#C59B6D] transition-colors whitespace-nowrap ${
+              className={`hover:text-[#7C4728] dark:hover:text-[#C59B6D] transition-colors whitespace-nowrap shrink-0 ${
                 location.pathname === '/track' ? 'text-[#7C4728] dark:text-[#C59B6D]' : ''
               }`}
             >
               {t('تتبع الطلب', 'Track')}
             </Link>
+
             {user && (
               <Link
                 to="/orders"
-                className={`hover:text-[#7C4728] dark:hover:text-[#C59B6D] transition-colors whitespace-nowrap ${
+                className={`hover:text-[#7C4728] dark:hover:text-[#C59B6D] transition-colors whitespace-nowrap shrink-0 ${
                   location.pathname === '/orders' ? 'text-[#7C4728] dark:text-[#C59B6D]' : ''
                 }`}
               >
                 {t('طلباتي', 'My Orders')}
               </Link>
             )}
+
             <Link
               to="/policy"
-              className={`hover:text-[#7C4728] dark:hover:text-[#C59B6D] transition-colors whitespace-nowrap ${
+              className={`hover:text-[#7C4728] dark:hover:text-[#C59B6D] transition-colors whitespace-nowrap shrink-0 ${
                 location.pathname === '/policy' ? 'text-[#7C4728] dark:text-[#C59B6D]' : ''
               }`}
             >
@@ -241,13 +232,13 @@ export function Header() {
             </Link>
           </nav>
 
-          {/* Desktop Utility Controls with Safe Edge Spacing */}
-          <div className="flex items-center gap-2 lg:gap-2.5 shrink-0">
+          {/* Desktop Utility Controls */}
+          <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={() => setSearchOpen(true)}
               aria-label={t('بحث فوري', 'Instant Search')}
-              className="p-1.5 text-[#111111] dark:text-[#F2ECE4] hover:text-[#7C4728] dark:hover:text-[#C59B6D]"
+              className="p-1.5 text-[#111111] dark:text-[#F2ECE4] hover:text-[#7C4728] dark:hover:text-[#C59B6D] shrink-0"
             >
               <Search size={18} strokeWidth={1.25} />
             </button>
@@ -255,7 +246,7 @@ export function Header() {
             <button
               type="button"
               onClick={toggleCurrency}
-              className="px-2 py-1 border border-[#E6E1D8] dark:border-[#2E261F] text-[11px] font-medium tracking-wider hover:border-[#7C4728] transition-colors"
+              className="px-2 py-1 border border-[#E6E1D8] dark:border-[#2E261F] text-[11px] font-medium tracking-wider hover:border-[#7C4728] transition-colors whitespace-nowrap shrink-0"
             >
               {currency}
             </button>
@@ -263,7 +254,7 @@ export function Header() {
             <button
               type="button"
               onClick={toggleLang}
-              className="px-2 py-1 border border-[#E6E1D8] dark:border-[#2E261F] text-[11px] font-medium tracking-wider hover:border-[#7C4728] transition-colors"
+              className="px-2 py-1 border border-[#E6E1D8] dark:border-[#2E261F] text-[11px] font-medium tracking-wider hover:border-[#7C4728] transition-colors whitespace-nowrap shrink-0"
             >
               {lang === 'ar' ? 'EN' : 'عربي'}
             </button>
@@ -272,7 +263,7 @@ export function Header() {
               type="button"
               onClick={toggleTheme}
               aria-label={t('تبديل المظهر', 'Toggle theme')}
-              className="p-1.5 text-[#111111] dark:text-[#F2ECE4] hover:text-[#7C4728] dark:hover:text-[#C59B6D]"
+              className="p-1.5 text-[#111111] dark:text-[#F2ECE4] hover:text-[#7C4728] dark:hover:text-[#C59B6D] shrink-0"
             >
               {theme === 'light' ? <Moon size={17} strokeWidth={1.25} /> : <Sun size={17} strokeWidth={1.25} />}
             </button>
@@ -280,7 +271,7 @@ export function Header() {
             <Link
               to="/saved"
               aria-label={t('المحفوظات', 'Saved')}
-              className="relative p-1.5 text-[#111111] dark:text-[#F2ECE4] hover:text-[#7C4728] dark:hover:text-[#C59B6D]"
+              className="relative p-1.5 text-[#111111] dark:text-[#F2ECE4] hover:text-[#7C4728] dark:hover:text-[#C59B6D] shrink-0"
             >
               <Heart size={18} strokeWidth={1.25} className={wishlist.length > 0 ? 'fill-[#8B1E24] text-[#8B1E24]' : ''} />
               {wishlist.length > 0 && (
@@ -290,7 +281,7 @@ export function Header() {
               )}
             </Link>
 
-            <div className="relative" ref={notifRef}>
+            <div className="relative shrink-0" ref={notifRef}>
               <button
                 type="button"
                 onClick={() => {
@@ -308,17 +299,17 @@ export function Header() {
             {user ? (
               <Link
                 to="/profile"
-                className="flex items-center gap-1.5 px-2.5 py-1.5 border border-[#E6E1D8] dark:border-[#2E261F] text-[12px] hover:border-[#7C4728] transition-colors"
+                className="flex items-center gap-1.5 px-2.5 py-1.5 border border-[#E6E1D8] dark:border-[#2E261F] text-[12px] hover:border-[#7C4728] transition-colors whitespace-nowrap shrink-0"
               >
                 <User size={15} strokeWidth={1.25} />
-                <span className="max-w-[85px] truncate">{user.name.split(' ')[0]}</span>
+                <span className="max-w-[75px] truncate">{user.name.split(' ')[0]}</span>
               </Link>
             ) : (
               <button
                 type="button"
                 onClick={() => openAuthModal()}
                 aria-label={t('تسجيل الدخول', 'Sign In')}
-                className="p-1.5 text-[#111111] dark:text-[#F2ECE4] hover:text-[#7C4728]"
+                className="p-1.5 text-[#111111] dark:text-[#F2ECE4] hover:text-[#7C4728] shrink-0"
               >
                 <User size={18} strokeWidth={1.25} />
               </button>
@@ -328,7 +319,7 @@ export function Header() {
               type="button"
               onClick={() => setIsCartOpen(true)}
               aria-label={t('السلة', 'Shopping Bag')}
-              className="relative p-1.5 text-[#111111] dark:text-[#F2ECE4] hover:text-[#7C4728] dark:hover:text-[#C59B6D]"
+              className="relative p-1.5 text-[#111111] dark:text-[#F2ECE4] hover:text-[#7C4728] dark:hover:text-[#C59B6D] shrink-0"
             >
               <ShoppingBag size={18} strokeWidth={1.25} />
               {cartCount > 0 && (
