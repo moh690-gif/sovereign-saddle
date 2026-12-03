@@ -3,6 +3,7 @@ import { useNavigate, Link } from 'react-router-dom';
 import { Copy, Check, ShieldCheck } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import { SuccessModal } from '../components/SuccessModal';
+import { LocationPicker, LocationData } from '../components/LocationPicker';
 
 export function CheckoutPage() {
   const {
@@ -25,7 +26,9 @@ export function CheckoutPage() {
   const [customerName, setCustomerName] = useState(user?.name || '');
   const [customerPhone, setCustomerPhone] = useState(user?.phone || '');
   const [cityId, setCityId] = useState<number>(cities[0]?.id || 0);
-  const [address, setAddress] = useState('');
+  const [gpsLocation, setGpsLocation] = useState<LocationData | null>(
+    (user as any)?.gps_location || null
+  );
   const [notes, setNotes] = useState('');
 
   const [couponInput, setCouponInput] = useState('');
@@ -45,8 +48,11 @@ export function CheckoutPage() {
     if (user) {
       setCustomerName((p) => p || user.name || '');
       setCustomerPhone((p) => p || user.phone || '');
+      if (!gpsLocation && (user as any)?.gps_location) {
+        setGpsLocation((user as any).gps_location);
+      }
     }
-  }, [user]);
+  }, [user, gpsLocation]);
 
   useEffect(() => {
     if (!cityId && cities.length > 0) {
@@ -124,10 +130,27 @@ export function CheckoutPage() {
   const handleConfirmOrder = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
+    if (!gpsLocation?.mapUrl) {
+      setError(
+        t(
+          'يرجى الضغط على زر "تفعيل وتحديد موقعي الآن" لإرفاق رابط موقعك الجغرافي (GPS) مع الطلب.',
+          'Please click "Enable & Detect My Location" to attach your GPS map link to the order.'
+        )
+      );
+      return;
+    }
     if (!termsAccepted) {
       setError(t('يجب الموافقة على شروط الحجز وسياسة الاستيراد أولاً.', 'You must accept the booking terms and policy.'));
       return;
     }
+
+    const formattedAddress = [
+      gpsLocation.label ? `${t('معلم قريب', 'Landmark')}: ${gpsLocation.label}` : '',
+      `${t('رابط الموقع (GPS)', 'GPS Link')}: ${gpsLocation.mapUrl}`,
+    ]
+      .filter(Boolean)
+      .join(' | ');
+
     setSubmitting(true);
     try {
       const res = await fetch('/api/orders', {
@@ -138,7 +161,8 @@ export function CheckoutPage() {
           customer_name: customerName,
           customer_phone: customerPhone,
           city_id: cityId,
-          address,
+          address: formattedAddress,
+          gps_location: gpsLocation,
           items: cart,
           currency,
           coupon_code: appliedCoupon?.code || null,
@@ -209,11 +233,12 @@ export function CheckoutPage() {
 
       const message = [
         `Sovereign Saddle — ${t('تأكيد حجز طلب جديد', 'New Booking Confirmation')}`,
-        `${t('رقم الطلب', 'Order No')}: ${order.order_number}`,
+        `${t('كود / رقم الطلب', 'Order Code')}: ${order.order_number}`,
         `${t('العميل', 'Customer')}: ${customerName}`,
         `${t('الجوال', 'Phone')}: ${customerPhone}`,
         `${t('المدينة', 'City')}: ${lang === 'ar' ? selectedCity?.name_ar : selectedCity?.name_en}`,
-        `${t('العنوان', 'Address')}: ${address}`,
+        `${t('رابط الموقع الجغرافي (GPS)', 'GPS Location Link')}: ${gpsLocation.mapUrl}`,
+        gpsLocation.label ? `${t('معلم قريب', 'Landmark')}: ${gpsLocation.label}` : '',
         `---`,
         `${t('المنتجات', 'Items')}:`,
         itemLines,
@@ -221,7 +246,7 @@ export function CheckoutPage() {
         `${t('العملة المختارة', 'Currency')}: ${currency}`,
         appliedCoupon ? `${t('الكوبون', 'Coupon')}: ${appliedCoupon.code} (-${formatPrice(discountYer, currency)})` : '',
         `${t('التوصيل', 'Delivery')}: ${formatPrice(deliveryYer, currency)}`,
-        `${t('الإجمالي النهائي', 'Total')}: ${totalDisplay}`,
+        `${t('الإجمالي النهائي', 'Final Total')}: ${totalDisplay}`,
         `${t('العربون المطلوب (50%)', 'Required 50% Deposit')}: ${depositDisplay}`,
         notes ? `${t('ملاحظات', 'Notes')}: ${notes}` : '',
         `${t('الشروط', 'Terms')}: ${t('تمت الموافقة على شروط الحجز وسياسة الاستيراد والاستبدال', 'Booking Terms & Import Policy Accepted')}`,
@@ -288,7 +313,7 @@ export function CheckoutPage() {
                 />
               </div>
 
-              <div>
+              <div className="sm:col-span-2">
                 <label className="block text-[11px] uppercase tracking-wider mb-1 text-[#5C554E] dark:text-[#A89E93]">
                   {t('المدينة / المحافظة *', 'City / Governorate *')}
                 </label>
@@ -305,17 +330,12 @@ export function CheckoutPage() {
                 </select>
               </div>
 
-              <div>
-                <label className="block text-[11px] uppercase tracking-wider mb-1 text-[#5C554E] dark:text-[#A89E93]">
-                  {t('العنوان التفصيلي *', 'Detailed Address *')}
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={address}
-                  onChange={(e) => setAddress(e.target.value)}
-                  placeholder={t('الحي، الشارع، أقرب معلم', 'District, street, landmark')}
-                  className="w-full border border-[#E6E1D8] dark:border-[#2E261F] bg-transparent px-3.5 py-2.5 outline-none focus:border-[#7C4728]"
+              <div className="sm:col-span-2">
+                <LocationPicker
+                  value={gpsLocation}
+                  onChange={setGpsLocation}
+                  lang={lang}
+                  required={true}
                 />
               </div>
             </div>
