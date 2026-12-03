@@ -198,7 +198,7 @@ export interface Order {
   coupon_code: string | null;
   total_yer: number;
   deposit_yer: number;
-  status: 'pending_payment' | 'confirmed_deposit' | 'shipped' | 'completed' | 'cancelled';
+  status: 'pending_payment' | 'confirmed_deposit' | 'shipped' | 'out_for_delivery' | 'completed' | 'cancelled';
   notes: string;
   created_at: string;
 }
@@ -214,7 +214,7 @@ export interface CustomOrder {
   color_size: string;
   image_url: string;
   notes: string;
-  status: 'pending_payment' | 'confirmed_deposit' | 'shipped' | 'completed' | 'cancelled';
+  status: 'pending_payment' | 'confirmed_deposit' | 'shipped' | 'out_for_delivery' | 'completed' | 'cancelled';
   estimated_total_yer: number;
   created_at: string;
 }
