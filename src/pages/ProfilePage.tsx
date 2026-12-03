@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   User,
@@ -29,9 +29,10 @@ export interface UserProfileData {
 }
 
 export const ProfilePage: React.FC = () => {
-  const { user, lang, updateUser, logout, openAuthModal } = useStore();
+  const { user, loading, lang, updateUser, logout, openAuthModal } = useStore();
   const isAr = lang === 'ar';
   const navigate = useNavigate();
+  const promptedAuthRef = useRef(false);
 
   const [form, setForm] = useState<UserProfileData>({
     name: '',
@@ -50,6 +51,7 @@ export const ProfilePage: React.FC = () => {
 
   useEffect(() => {
     if (user) {
+      promptedAuthRef.current = false;
       const current = user as unknown as UserProfileData;
       setForm({
         id: current.id,
@@ -65,9 +67,29 @@ export const ProfilePage: React.FC = () => {
     }
   }, [user]);
 
+  useEffect(() => {
+    if (!loading && !user && !promptedAuthRef.current) {
+      promptedAuthRef.current = true;
+      openAuthModal(() => {
+        navigate('/profile');
+      });
+    }
+  }, [loading, user, openAuthModal, navigate]);
+
+  if (loading) {
+    return (
+      <div dir={isAr ? 'rtl' : 'ltr'} className="mx-auto max-w-lg px-4 py-24 text-center space-y-3">
+        <div className="mx-auto h-7 w-7 animate-spin rounded-full border-2 border-[#7C4728] border-t-transparent" />
+        <p className="text-xs text-[#5C554E] dark:text-[#A89E93]">
+          {isAr ? 'جاري التحقق من بيانات الحساب...' : 'Loading account details...'}
+        </p>
+      </div>
+    );
+  }
+
   if (!user) {
     return (
-      <div className="mx-auto max-w-lg px-4 py-20 text-center space-y-5">
+      <div dir={isAr ? 'rtl' : 'ltr'} className="mx-auto max-w-lg px-4 py-20 text-center space-y-5">
         <User className="mx-auto h-12 w-12 text-[#7C4728] dark:text-[#C59B6D]" strokeWidth={1.25} />
         <h1 className="font-editorial text-2xl sm:text-3xl text-[#111111] dark:text-[#F2ECE4]">
           {isAr ? 'يرجى تسجيل الدخول لعرض ملفك الشخصي' : 'Please sign in to view your profile'}
@@ -117,9 +139,13 @@ export const ProfilePage: React.FC = () => {
 
     try {
       setSaving(true);
+      const tok = localStorage.getItem('ss_user_tok') || '';
       const res = await fetch('/api/user/profile', {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(tok ? { Authorization: `Bearer ${tok}` } : {}),
+        },
         credentials: 'include',
         body: JSON.stringify(form),
       });
@@ -352,4 +378,31 @@ export const ProfilePage: React.FC = () => {
         {savedSuccess && (
           <div className="flex items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
             <CheckCircle2 className="h-4 w-4" />
-            <span>{isAr ? '
+            <span>{isAr ? 'تم حفظ وتحديث بيانات ملفك الشخصي بنجاح!' : 'Profile updated successfully!'}</span>
+          </div>
+        )}
+
+        <div className="flex justify-end">
+          <button
+            type="submit"
+            disabled={saving}
+            className="inline-flex items-center gap-2 rounded-xl bg-[#111111] dark:bg-[#F2ECE4] px-6 py-3 text-sm font-semibold text-white dark:text-[#12100E] hover:bg-[#7C4728] dark:hover:bg-[#C59B6D] disabled:opacity-60 transition cursor-pointer"
+          >
+            <Save className="h-4 w-4" strokeWidth={1.25} />
+            <span>
+              {saving
+                ? isAr
+                  ? 'جاري الحفظ...'
+                  : 'Saving...'
+                : isAr
+                ? 'حفظ التعديلات'
+                : 'Save Changes'}
+            </span>
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+};
+
+export default ProfilePage;
